@@ -27,33 +27,35 @@ export default defineConfig({
     react(),
     tailwindcss(),
     basicSsl(),
-    // 加入 PWA 配置
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'favicon.svg'],
+      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'favicon-96x96.png'],
       manifest: {
         name: '點貨助手 Order Assistant',
         short_name: '點貨助手',
         description: '藥局專用的智慧叫貨與庫存管理助手',
         theme_color: '#88AA00',
         background_color: '#ffffff',
-        display: 'standalone',
+        display: 'standalone', // 隱藏網址列，看起來像下載版
+        orientation: 'portrait', // 強制直向顯示
         icons: [
           {
-            src: 'pwa-192x192.png',
+            src: 'web-app-manifest-192x192.png', // 對應你圖中的 15KB 檔案
             sizes: '192x192',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any'
           },
           {
-            src: 'pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png'
-          },
-          {
-            src: 'pwa-512x512.png',
+            src: 'web-app-manifest-512x512.png', // 對應你圖中的 74KB 檔案
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
+          },
+          {
+            src: 'web-app-manifest-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable' // 解決安卓圖示裁切問題，讓圖示變漂亮
           }
         ]
       }
