@@ -7,6 +7,9 @@ const supabaseUrl = 'https://oafduovyizfqlthwacdi.supabase.co';
 const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9hZmR1b3Z5aXpmcWx0aHdhY2RpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3ODg3NzUsImV4cCI6MjA5MjM2NDc3NX0.DB3SCBon_zbgai3eT9OQrYcIDkUVIav1Gm5upnj_FiI';
 const supabase = createClient(supabaseUrl, supabaseKey);
 
+// 本地緩存的 Key
+const LOCAL_STORAGE_ORDER_KEY = 'pending_order_list';
+
 interface AppContextType extends AppState {
   addProduct: (product: Omit<Product, 'id'>) => Promise<void>;
   updateProduct: (id: string, product: Partial<Product>) => Promise<void>;
@@ -27,7 +30,7 @@ interface AppContextType extends AppState {
   clearCurrentOrder: () => Promise<void>;
   deleteOrderHistory: (orderId: string) => Promise<void>;
   updateOrderHistory: (orderId: string, items: OrderItem[]) => Promise<void>;
-  importOrderToCurrent: (orderItems: OrderItem[], replace: boolean) => void; // 新增：匯入歷史功能
+  importOrderToCurrent: (orderItems: OrderItem[], replace: boolean) => void;
   updateReturnReminderCheck: (productId: string, checked: boolean) => void;
   importProducts: (products: Product[]) => Promise<void>;
   getProduct: (id: string) => Product | undefined;
@@ -80,8 +83,27 @@ const initialState: AppState = {
 };
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>(initialState);
+  // 初始化時從 localStorage 讀取暫存訂單
+  const [state, setState] = useState<AppState>(() => {
+    const savedOrder = typeof window !== 'undefined' ? localStorage.getItem(LOCAL_STORAGE_ORDER_KEY) : null;
+    if (savedOrder) {
+      try {
+        const parsedOrder = JSON.parse(savedOrder);
+        return { ...initialState, currentOrderList: parsedOrder };
+      } catch (e) {
+        console.error("解析暫存訂單失敗", e);
+        return initialState;
+      }
+    }
+    return initialState;
+  });
+
   const [loading, setLoading] = useState(true);
+
+  // 每當 currentOrderList 變動時，就存入 localStorage
+  useEffect(() => {
+    localStorage.setItem(LOCAL_STORAGE_ORDER_KEY, JSON.stringify(state.currentOrderList));
+  }, [state.currentOrderList]);
 
   const refreshData = async () => {
     setLoading(true);
@@ -270,6 +292,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...prev,
       currentOrderList: { id: '', date: getCurrentDate(), items: [], createdAt: new Date().toISOString() },
     }));
+    // 清空本地快取
+    localStorage.removeItem(LOCAL_STORAGE_ORDER_KEY);
   };
 
   const deleteOrderHistory = async (orderId: string) => {
@@ -287,10 +311,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // 新增：匯入邏輯
   const importOrderToCurrent = (orderItems: OrderItem[], replace: boolean) => {
     setState(prev => {
-      // 產生全新的 ID 避免重複衝突
       const itemsToImport = orderItems.map(item => ({
         ...item,
         id: Math.random().toString(36).substring(2),
@@ -300,7 +322,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const newItems = replace ? [...itemsToImport] : [...prev.currentOrderList.items];
       
       if (!replace) {
-        // 如果不覆蓋，則合併商品數量
         itemsToImport.forEach(item => {
           const existingIdx = newItems.findIndex(i => i.productId === item.productId);
           if (existingIdx > -1) {
