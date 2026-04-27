@@ -1,3 +1,22 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+/* 強制修正 html5-qrcode 產生的所有容器 */
+#main-scanner-reader {
+    background-color: black !important;
+}
+
+/* 鎖定內部的 video 標籤，強制 object-cover */
+#main-scanner-reader video {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important; /* 這是消除黑邊的關鍵 */
+    object-position: center !important;
+}
+
+/* 隱藏套件自動生成的奇怪元件（如畫布或按鈕） */
+#main-scanner-reader b, 
+#main-scanner-reader span, 
+#main-scanner-reader canvas {
+    display: none !important;
+}

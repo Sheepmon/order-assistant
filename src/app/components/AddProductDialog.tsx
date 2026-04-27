@@ -8,7 +8,7 @@ import { Textarea } from './ui/textarea';
 import { useApp } from '../context/AppContext';
 import { Scan, X } from 'lucide-react';
 import { toast } from 'sonner';
-// 引入掃描庫 (需先執行 npm install html5-qrcode)
+// 引入掃描庫
 import { Html5Qrcode } from 'html5-qrcode';
 
 interface AddProductDialogProps {
@@ -18,7 +18,7 @@ interface AddProductDialogProps {
 }
 
 export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: AddProductDialogProps) {
-  const { categories, vendors, statuses, addProduct, products } = useApp(); // 從 useApp 取得現有 products
+  const { categories, vendors, statuses, addProduct, products } = useApp();
 
   const [formData, setFormData] = useState({
     barcode: initialBarcode,
@@ -33,7 +33,6 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
     notes: '',
   });
 
-  // 控制掃描介面顯示
   const [isScanning, setIsScanning] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const SCANNER_ID = "add-product-scanner";
@@ -44,7 +43,6 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
     }
   }, [initialBarcode]);
 
-  // 監控掃描狀態，開啟時啟動相機
   useEffect(() => {
     if (isScanning) {
       startScanner();
@@ -56,43 +54,52 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
 
   const startScanner = async () => {
     try {
+      // 確保先清理舊的實例
+      if (scannerRef.current) {
+        await stopScanner();
+      }
+
       const html5QrCode = new Html5Qrcode(SCANNER_ID);
       scannerRef.current = html5QrCode;
 
       const config = { 
-        fps: 10, 
-        qrbox: { width: 250, height: 150 },
-        aspectRatio: 1.0 
+        fps: 20, // 提高 FPS 讓掃描更靈敏
+        qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
+          // 針對條碼優化：寬度佔 80%，高度固定為較扁的形狀
+          const width = viewfinderWidth * 0.8;
+          const height = 150; 
+          return { width, height };
+        },
+        // 移除固定比例，讓安卓相機自動適應
       };
 
       await html5QrCode.start(
-        { facingMode: "environment" }, // 優先使用後置鏡頭
+        { facingMode: "environment" },
         config,
         (decodedText) => {
-          // 掃描成功
           setFormData(prev => ({ ...prev, barcode: decodedText }));
           setIsScanning(false);
           toast.success(`掃描成功: ${decodedText}`);
         },
-        () => {
-          // 掃描中（持續偵測中，不需動作）
-        }
+        () => {} // 偵測中
       );
     } catch (err) {
       console.error("啟動掃描失敗:", err);
-      toast.error("無法啟動相機，請檢查權限設定");
+      toast.error("無法啟動相機，請確認已授權權限");
       setIsScanning(false);
     }
   };
 
   const stopScanner = async () => {
-    if (scannerRef.current && scannerRef.current.isScanning) {
-      try {
-        await scannerRef.current.stop();
-        scannerRef.current = null;
-      } catch (err) {
-        console.error("停止掃描失敗:", err);
+    if (scannerRef.current) {
+      if (scannerRef.current.isScanning) {
+        try {
+          await scannerRef.current.stop();
+        } catch (err) {
+          console.error("停止掃描失敗:", err);
+        }
       }
+      scannerRef.current = null;
     }
   };
 
@@ -111,7 +118,6 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
         return;
       }
 
-      // --- 重複檢查邏輯 ---
       const isBarcodeDuplicate = products.some(p => p.barcode === cleanBarcode);
       if (isBarcodeDuplicate) {
         toast.error(`新增失敗：國際碼 ${cleanBarcode} 已存在於資料庫中`);
@@ -130,7 +136,6 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
           return;
         }
       }
-      // ------------------
 
       addProduct({
         barcode: cleanBarcode,
@@ -150,7 +155,7 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
       resetForm();
     } catch (error) {
       console.error('新增商品錯誤:', error);
-      toast.error('新增商品失敗，請稍後再試');
+      toast.error('新增商品失敗');
     }
   };
 
@@ -175,7 +180,7 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
         if (!val) setIsScanning(false);
         onOpenChange(val);
       }}>
-        <DialogContent className="max-w-md max-h-[90vh] overflow-auto">
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>新增商品</DialogTitle>
             <DialogDescription className="sr-only">填寫新商品的詳細資訊</DialogDescription>
@@ -183,67 +188,86 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
 
           <div className="space-y-4">
             <div>
-              <Label className="text-red-600">國際碼 *</Label>
+              <Label className="text-[#88AA00] font-bold">國際碼 *</Label>
               <div className="flex gap-2 mt-1">
                 <Input
                   type="text"
                   value={formData.barcode}
                   onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                  placeholder="手動輸入或掃描..."
+                  placeholder="手動輸入或點擊右側掃描..."
+                  className="h-11"
                   required
                 />
                 <Button 
                   type="button" 
                   variant={isScanning ? "destructive" : "outline"} 
-                  size="icon" 
+                  className={`w-11 h-11 p-0 flex-shrink-0 ${!isScanning && 'border-[#88AA00] text-[#88AA00]'}`}
                   onClick={() => setIsScanning(!isScanning)}
                 >
-                  {isScanning ? <X className="w-4 h-4" /> : <Scan className="w-4 h-4" />}
+                  {isScanning ? <X className="w-6 h-6" /> : <Scan className="w-6 h-6" />}
                 </Button>
               </div>
             </div>
 
-            {/* 掃描預覽區塊 - 只在點擊掃描按鈕後出現 */}
+            {/* 掃描預覽區塊 - 優化安卓滿版顯示 */}
             {isScanning && (
-              <div className="relative w-full aspect-square bg-black rounded-lg overflow-hidden border-2 border-[#88AA00]">
-                <div id={SCANNER_ID} className="w-full h-full"></div>
-                <div className="absolute inset-0 border-2 border-[#88AA00] opacity-20 pointer-events-none animate-pulse"></div>
-                <div className="absolute top-2 left-2 bg-black/50 text-white text-[10px] px-2 py-1 rounded">
-                  正在讀取條碼...
+              <div className="relative w-full aspect-[4/3] bg-black rounded-xl overflow-hidden border-2 border-[#88AA00] shadow-inner">
+                <div id={SCANNER_ID} className="w-full h-full object-cover"></div>
+                
+                {/* 裝飾性掃描框與掃描線 */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <div className="w-[80%] h-[150px] border-2 border-[#88AA00] rounded-lg relative overflow-hidden">
+                    <div className="absolute top-0 left-0 w-full h-[2px] bg-[#88AA00] shadow-[0_0_15px_#88AA00] animate-[scan_2s_linear_infinite]"></div>
+                  </div>
+                  <p className="text-white text-xs mt-3 bg-black/40 px-3 py-1 rounded-full backdrop-blur-sm">
+                    將條碼置於框內
+                  </p>
                 </div>
+
+                <style>{`
+                  @keyframes scan {
+                    0% { top: 0; }
+                    100% { top: 100%; }
+                  }
+                  #${SCANNER_ID} video {
+                    object-fit: cover !important;
+                  }
+                `}</style>
               </div>
             )}
 
-            <div>
-              <Label>店內碼（6碼數字）</Label>
-              <Input
-                type="text"
-                value={formData.internalCode}
-                onChange={(e) => setFormData({ ...formData, internalCode: e.target.value })}
-                placeholder="例如：065822"
-                maxLength={6}
-                className="mt-1"
-              />
-            </div>
+            <div className="grid grid-cols-1 gap-4">
+              <div>
+                <Label>店內碼（6碼數字）</Label>
+                <Input
+                  type="text"
+                  value={formData.internalCode}
+                  onChange={(e) => setFormData({ ...formData, internalCode: e.target.value })}
+                  placeholder="例如：065822"
+                  maxLength={6}
+                  className="mt-1 h-11"
+                />
+              </div>
 
-            <div>
-              <Label className="text-red-600">商品名稱 *</Label>
-              <Input
-                type="text"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="請輸入商品名稱"
-                required
-                className="mt-1"
-              />
+              <div>
+                <Label className="text-red-600 font-bold">商品名稱 *</Label>
+                <Input
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="請輸入商品名稱"
+                  className="mt-1 h-11"
+                  required
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label>單別（廠商）</Label>
                 <Select value={formData.vendorId} onValueChange={(value) => setFormData({ ...formData, vendorId: value })}>
-                  <SelectTrigger className="mt-1">
-                    <SelectValue placeholder="選擇廠商..." />
+                  <SelectTrigger className="mt-1 h-11">
+                    <SelectValue placeholder="選擇廠商" />
                   </SelectTrigger>
                   <SelectContent>
                     {vendors.map(vendor => (
@@ -256,8 +280,8 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
               <div>
                 <Label>分類</Label>
                 <Select value={formData.categoryId} onValueChange={(value) => setFormData({ ...formData, categoryId: value })}>
-                  <SelectTrigger className="mt-1">
-                    <SelectValue placeholder="選擇分類..." />
+                  <SelectTrigger className="mt-1 h-11">
+                    <SelectValue placeholder="選擇分類" />
                   </SelectTrigger>
                   <SelectContent>
                     {categories.map(category => (
@@ -268,30 +292,31 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
               </div>
             </div>
 
-            <div>
-              <Label>狀態（選填）</Label>
-              <Select value={formData.statusId} onValueChange={(value) => setFormData({ ...formData, statusId: value })}>
-                <SelectTrigger className="mt-1">
-                  <SelectValue placeholder="無狀態" />
-                </SelectTrigger>
-                <SelectContent>
-                  {statuses.map(status => (
-                    <SelectItem key={status.id} value={status.id}>
-                      {status.symbol} - {status.description}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <Label>有效期限</Label>
-              <Input
-                type="date"
-                value={formData.expiryDate}
-                onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
-                className="mt-1"
-              />
+            <div className="grid grid-cols-2 gap-4">
+               <div>
+                <Label>狀態</Label>
+                <Select value={formData.statusId} onValueChange={(value) => setFormData({ ...formData, statusId: value })}>
+                  <SelectTrigger className="mt-1 h-11">
+                    <SelectValue placeholder="無狀態" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {statuses.map(status => (
+                      <SelectItem key={status.id} value={status.id}>
+                        {status.symbol} - {status.description}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>有效期限</Label>
+                <Input
+                  type="date"
+                  value={formData.expiryDate}
+                  onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
+                  className="mt-1 h-11"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -303,7 +328,7 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
                   onChange={(e) => setFormData({ ...formData, systemStock: parseInt(e.target.value) || 0 })}
                   onFocus={(e) => { if (formData.systemStock === 0) setFormData({ ...formData, systemStock: '' as any }) }}
                   onBlur={(e) => { if (e.target.value === '') setFormData({ ...formData, systemStock: 0 }) }}
-                  className="mt-1"
+                  className="mt-1 h-11"
                 />
               </div>
               <div>
@@ -314,7 +339,7 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
                   onChange={(e) => setFormData({ ...formData, actualStock: parseInt(e.target.value) || 0 })}
                   onFocus={(e) => { if (formData.actualStock === 0) setFormData({ ...formData, actualStock: '' as any }) }}
                   onBlur={(e) => { if (e.target.value === '') setFormData({ ...formData, actualStock: 0 }) }}
-                  className="mt-1"
+                  className="mt-1 h-11"
                 />
               </div>
             </div>
@@ -331,9 +356,9 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
             </div>
           </div>
 
-          <DialogFooter className="mt-6 gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1">取消</Button>
-            <Button onClick={handleSubmit} className="bg-[#88AA00] hover:bg-[#779900] flex-1">新增商品</Button>
+          <DialogFooter className="mt-6 flex flex-row gap-3">
+            <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1 h-12 rounded-xl">取消</Button>
+            <Button onClick={handleSubmit} className="bg-[#88AA00] hover:bg-[#779900] flex-1 h-12 rounded-xl font-bold">新增商品</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

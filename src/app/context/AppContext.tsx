@@ -23,9 +23,11 @@ interface AppContextType extends AppState {
   addToOrder: (productId: string, quantity: number) => Promise<void>;
   updateOrderQuantity: (itemId: string, quantity: number) => Promise<void>;
   removeFromOrder: (itemId: string) => Promise<void>;
-  saveCurrentOrder: () => Promise<void>;
+  saveCurrentOrder: (title: string) => Promise<void>;
   clearCurrentOrder: () => Promise<void>;
   deleteOrderHistory: (orderId: string) => Promise<void>;
+  updateOrderHistory: (orderId: string, items: OrderItem[]) => Promise<void>;
+  importOrderToCurrent: (orderItems: OrderItem[], replace: boolean) => void; // 新增：匯入歷史功能
   updateReturnReminderCheck: (productId: string, checked: boolean) => void;
   importProducts: (products: Product[]) => Promise<void>;
   getProduct: (id: string) => Product | undefined;
@@ -40,7 +42,6 @@ const getCurrentDate = () => {
   return now.toISOString().split('T')[0];
 };
 
-// 保持你原本的退貨提醒計算邏輯不變
 const calculateReturnReminders = (products: Product[], categories: Category[], vendors: Vendor[]): ReturnReminderProduct[] => {
   const reminders: ReturnReminderProduct[] = [];
   const today = new Date();
@@ -82,101 +83,134 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(initialState);
   const [loading, setLoading] = useState(true);
 
-  // 從 Supabase 抓取所有資料
   const refreshData = async () => {
     setLoading(true);
-    const [p, c, v, s, h] = await Promise.all([
-      supabase.from('products').select('*'),
-      supabase.from('categories').select('*'),
-      supabase.from('vendors').select('*'),
-      supabase.from('statuses').select('*'),
-      supabase.from('order_history').select('*').order('createdAt', { ascending: false }).limit(3)
-    ]);
+    try {
+      const [p, c, v, s, h] = await Promise.all([
+        supabase.from('products').select('*'),
+        supabase.from('categories').select('*'),
+        supabase.from('vendors').select('*'),
+        supabase.from('statuses').select('*'),
+        supabase.from('order_history').select('*').order('createdAt', { ascending: false })
+      ]);
 
-    setState(prev => {
-      const products = p.data || [];
-      const categories = c.data || [];
-      const vendors = v.data || [];
-      return {
-        ...prev,
-        products,
-        categories,
-        vendors,
-        statuses: s.data || [],
-        orderHistory: h.data || [],
-        returnReminders: calculateReturnReminders(products, categories, vendors)
-      };
-    });
-    setLoading(false);
+      if (p.error) throw p.error;
+
+      setState(prev => {
+        const products = p.data || [];
+        const categories = c.data || [];
+        const vendors = v.data || [];
+        const statuses = s.data || [];
+        const orderHistory = h.data || [];
+
+        return {
+          ...prev,
+          products: [...products],
+          categories: [...categories],
+          vendors: [...vendors],
+          statuses: [...statuses],
+          orderHistory: [...orderHistory],
+          returnReminders: calculateReturnReminders(products, categories, vendors)
+        };
+      });
+    } catch (err: any) {
+      console.error("刷新資料時發生錯誤:", err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
     refreshData();
   }, []);
 
-  // --- 資料庫操作功能 ---
-
   const addProduct = async (product: Omit<Product, 'id'>) => {
-    await supabase.from('products').insert([product]);
-    await refreshData();
+    const { error } = await supabase.from('products').insert([{
+      barcode: product.barcode,
+      internalCode: product.internalCode,
+      name: product.name,
+      statusId: product.statusId || null,
+      vendorId: product.vendorId || null,
+      categoryId: product.categoryId || null,
+      expiryDate: product.expiryDate,
+      systemStock: product.systemStock,
+      actualStock: product.actualStock,
+      notes: product.notes
+    }]);
+
+    if (error) {
+      alert("儲存商品失敗：" + error.message);
+    } else {
+      await refreshData();
+    }
   };
 
   const updateProduct = async (id: string, updates: Partial<Product>) => {
-    await supabase.from('products').update(updates).eq('id', id);
+    const { error } = await supabase.from('products').update(updates).eq('id', id);
+    if (error) alert("更新商品失敗：" + error.message);
     await refreshData();
   };
 
   const deleteProduct = async (id: string) => {
-    await supabase.from('products').delete().eq('id', id);
+    const { error } = await supabase.from('products').delete().eq('id', id);
+    if (error) alert("刪除商品失敗：" + error.message);
     await refreshData();
   };
 
   const addCategory = async (category: Omit<Category, 'id'>) => {
-    await supabase.from('categories').insert([category]);
+    const { error } = await supabase.from('categories').insert([category]);
+    if (error) alert("新增分類失敗：" + error.message);
     await refreshData();
   };
 
   const updateCategory = async (id: string, updates: Partial<Category>) => {
-    await supabase.from('categories').update(updates).eq('id', id);
+    const { error } = await supabase.from('categories').update(updates).eq('id', id);
+    if (error) alert("更新分類失敗：" + error.message);
     await refreshData();
   };
 
   const deleteCategory = async (id: string) => {
-    await supabase.from('categories').delete().eq('id', id);
+    const { error } = await supabase.from('categories').delete().eq('id', id);
+    if (error) alert("刪除分類失敗：" + error.message);
     await refreshData();
   };
 
   const addVendor = async (vendor: Omit<Vendor, 'id'>) => {
-    await supabase.from('vendors').insert([vendor]);
+    const { error } = await supabase.from('vendors').insert([vendor]);
+    if (error) alert("新增廠商失敗：" + error.message);
     await refreshData();
   };
 
   const updateVendor = async (id: string, updates: Partial<Vendor>) => {
-    await supabase.from('vendors').update(updates).eq('id', id);
+    const { error } = await supabase.from('vendors').update(updates).eq('id', id);
+    if (error) alert("更新廠商失敗：" + error.message);
     await refreshData();
   };
 
   const deleteVendor = async (id: string) => {
-    await supabase.from('vendors').delete().eq('id', id);
+    const { error } = await supabase.from('vendors').delete().eq('id', id);
+    if (error) alert("刪除廠商失敗：" + error.message);
     await refreshData();
   };
 
   const addStatus = async (status: Omit<ProductStatus, 'id'>) => {
-    await supabase.from('statuses').insert([status]);
+    const { error } = await supabase.from('statuses').insert([status]);
+    if (error) alert("新增狀態失敗：" + error.message);
     await refreshData();
   };
 
   const updateStatus = async (id: string, updates: Partial<ProductStatus>) => {
-    await supabase.from('statuses').update(updates).eq('id', id);
+    const { error } = await supabase.from('statuses').update(updates).eq('id', id);
+    if (error) alert("更新狀態失敗：" + error.message);
     await refreshData();
   };
 
   const deleteStatus = async (id: string) => {
-    await supabase.from('statuses').delete().eq('id', id);
+    const { error } = await supabase.from('statuses').delete().eq('id', id);
+    if (error) alert("刪除狀態失敗：" + error.message);
     await refreshData();
   };
 
-  // 訂單邏輯 (先在本地處理，存檔時才上傳歷史紀錄)
   const addToOrder = async (productId: string, quantity: number) => {
     setState(prev => {
       const items = [...prev.currentOrderList.items];
@@ -210,23 +244,81 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   };
 
-  const saveCurrentOrder = async () => {
-    const newOrder = { ...state.currentOrderList, createdAt: new Date().toISOString() };
-    await supabase.from('order_history').insert([newOrder]);
-    await clearCurrentOrder();
-    await refreshData();
+  const saveCurrentOrder = async (title: string) => {
+    const { id, ...orderData } = state.currentOrderList;
+    
+    const { error } = await supabase.from('order_history').insert([
+      {
+        title: title,
+        date: orderData.date,
+        items: orderData.items,
+        createdAt: new Date().toISOString()
+      }
+    ]);
+
+    if (error) {
+      console.error("存檔失敗原因:", error);
+      alert("存檔失敗：" + error.message);
+    } else {
+      await clearCurrentOrder();
+      await refreshData();
+    }
   };
 
   const clearCurrentOrder = async () => {
     setState(prev => ({
       ...prev,
-      currentOrderList: { id: Math.random().toString(36).substring(2), date: getCurrentDate(), items: [], createdAt: new Date().toISOString() },
+      currentOrderList: { id: '', date: getCurrentDate(), items: [], createdAt: new Date().toISOString() },
     }));
   };
 
   const deleteOrderHistory = async (orderId: string) => {
-    await supabase.from('order_history').delete().eq('id', orderId);
+    const { error } = await supabase.from('order_history').delete().eq('id', orderId);
+    if (error) alert("刪除歷史紀錄失敗：" + error.message);
     await refreshData();
+  };
+
+  const updateOrderHistory = async (orderId: string, items: OrderItem[]) => {
+    const { error } = await supabase.from('order_history').update({ items }).eq('id', orderId);
+    if (error) {
+      alert("更新歷史紀錄失敗：" + error.message);
+    } else {
+      await refreshData();
+    }
+  };
+
+  // 新增：匯入邏輯
+  const importOrderToCurrent = (orderItems: OrderItem[], replace: boolean) => {
+    setState(prev => {
+      // 產生全新的 ID 避免重複衝突
+      const itemsToImport = orderItems.map(item => ({
+        ...item,
+        id: Math.random().toString(36).substring(2),
+        addedAt: new Date().toISOString()
+      }));
+
+      const newItems = replace ? [...itemsToImport] : [...prev.currentOrderList.items];
+      
+      if (!replace) {
+        // 如果不覆蓋，則合併商品數量
+        itemsToImport.forEach(item => {
+          const existingIdx = newItems.findIndex(i => i.productId === item.productId);
+          if (existingIdx > -1) {
+            newItems[existingIdx] = {
+              ...newItems[existingIdx],
+              quantity: newItems[existingIdx].quantity + item.quantity
+            };
+          } else {
+            newItems.push(item);
+          }
+        });
+      }
+
+      return {
+        ...prev,
+        currentOrderList: { ...prev.currentOrderList, items: newItems }
+      };
+    });
   };
 
   const updateReturnReminderCheck = (productId: string, checked: boolean) => {
@@ -237,7 +329,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const importProducts = async (newProducts: Product[]) => {
-    await supabase.from('products').insert(newProducts);
+    const productsToInsert = newProducts.map(({ id, ...rest }) => rest);
+    const { error } = await supabase.from('products').insert(productsToInsert);
+    if (error) alert("匯入失敗：" + error.message);
     await refreshData();
   };
 
@@ -267,6 +361,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         saveCurrentOrder,
         clearCurrentOrder,
         deleteOrderHistory,
+        updateOrderHistory,
+        importOrderToCurrent,
         updateReturnReminderCheck,
         importProducts,
         getProduct,

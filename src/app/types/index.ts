@@ -1,61 +1,62 @@
 // 商品狀態
 export interface ProductStatus {
-  id: string;
-  symbol: string; // 如 @, Z
+  id: string; 
+  symbol: string; 
   description: string;
 }
 
 // 單別（廠商）
 export interface Vendor {
-  id: string;
+  id: string; 
   name: string;
-  returnPeriod?: number; // 退貨期限（月）
+  returnPeriod?: number; 
 }
 
 // 分類
 export interface Category {
-  id: string;
+  id: string; 
   name: string;
-  returnPeriod: number; // 退貨期限（月）
-  bufferPeriod: number; // 緩衝期（月）
+  returnPeriod: number; 
+  bufferPeriod: number; 
 }
 
 // 商品
 export interface Product {
-  id: string;
-  barcode: string; // 國際碼（必填）
-  internalCode?: string; // 店內碼
+  id: string; 
+  barcode: string; 
+  internalCode?: string; 
   name: string;
-  statusId?: string; // 狀態ID
-  vendorId?: string; // 單別ID
-  categoryId?: string; // 分類ID
-  expiryDate?: string; // 有效期限 YYYY-MM-DD
-  systemStock: number; // 電腦庫存
-  actualStock: number; // 實際庫存
-  notes?: string; // 備註
+  statusId?: string;
+  vendorId?: string;
+  categoryId?: string;
+  expiryDate?: string;
+  systemStock: number; 
+  actualStock: number; 
+  notes?: string;
 }
 
 // 訂貨清單項目
 export interface OrderItem {
-  id: string;
+  id: string; 
   productId: string;
   quantity: number;
   addedAt: string;
 }
 
-// 訂貨清單
+// 訂貨清單 (包含自定義名稱 title)
 export interface OrderList {
-  id: string;
-  date: string; // YYYY-MM-DD
-  items: OrderItem[];
+  id: string; 
+  title?: string; 
+  date: string; 
+  items: OrderItem[]; 
   createdAt: string;
 }
 
 // 退貨提醒商品
 export interface ReturnReminderProduct {
   productId: string;
-  latestReturnDate: string; // 最遲退貨日
-  isChecked: boolean; // 是否以勾選處理
+  latestReturnDate: string;
+  isChecked: boolean;
 }
 
 // 應用狀態
@@ -65,6 +66,6 @@ export interface AppState {
   vendors: Vendor[];
   statuses: ProductStatus[];
   currentOrderList: OrderList;
-  orderHistory: OrderList[]; // 最近3次
+  orderHistory: OrderList[];
   returnReminders: ReturnReminderProduct[];
 }
