@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
@@ -13,7 +13,7 @@ import { ProductDetailDialog } from './ProductDetailDialog';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { useApp } from '../context/AppContext';
 import type { Product, OrderList, OrderItem } from '../types';
-import { FileDown, Trash2, Edit, Info, Plus, ChevronDown, ChevronUp, Import } from 'lucide-react';
+import { FileDown, Trash2, Edit, Info, Plus, ChevronDown, ChevronUp, Import, ArrowDownToLine, SortAsc } from 'lucide-react';
 import { toast } from 'sonner';
 
 export function OrdersPage() {
@@ -32,6 +32,9 @@ export function OrdersPage() {
     importOrderToCurrent,
   } = useApp();
 
+  // 滾動引用
+  const bottomRef = useRef<HTMLDivElement>(null);
+
   // 對話框狀態
   const [showAddProductDialog, setShowAddProductDialog] = useState(false);
   const [showEditProductDialog, setShowEditProductDialog] = useState(false);
@@ -47,6 +50,7 @@ export function OrdersPage() {
   const [selectedOrderItemId, setSelectedOrderItemId] = useState<string | null>(null);
   const [selectedOrderToImport, setSelectedOrderToImport] = useState<OrderList | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [sortByVendor, setSortByVendor] = useState(false); // 廠商排序狀態
 
   const formatDate = (dateStr: string) => {
     if (!dateStr) return '';
@@ -54,8 +58,26 @@ export function OrdersPage() {
     return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}`;
   };
 
+  const scrollToBottom = () => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
   const handleExport = () => {
     toast.success('Excel 匯出功能準備中');
+  };
+
+  // --- 排序後的清單 ---
+  const getSortedItems = () => {
+    const items = [...currentOrderList.items];
+    if (!sortByVendor) return items;
+
+    return items.sort((a, b) => {
+      const prodA = products.find(p => p.id === a.productId);
+      const prodB = products.find(p => p.id === b.productId);
+      const vendorA = vendors.find(v => v.id === prodA?.vendorId)?.name || '未指定';
+      const vendorB = vendors.find(v => v.id === prodB?.vendorId)?.name || '未指定';
+      return vendorA.localeCompare(vendorB, 'zh-Hant');
+    });
   };
 
   // --- 保存流程 ---
@@ -94,7 +116,6 @@ export function OrdersPage() {
     }
   };
 
-  // --- 刪除與清空 ---
   const confirmDeleteOrderItem = () => {
     if (selectedOrderItemId) {
       removeFromOrder(selectedOrderItemId);
@@ -171,7 +192,6 @@ export function OrdersPage() {
 
   return (
     <div className="flex flex-col h-screen bg-zinc-50 overflow-hidden">
-      {/* Header */}
       <div className="bg-white border-b px-4 py-3 flex items-center justify-between shadow-sm flex-shrink-0">
         <h1 className="font-bold text-lg text-zinc-800">訂貨管理</h1>
         <Button onClick={handleExport} size="sm" variant="outline" className="gap-2 rounded-lg h-9">
@@ -188,8 +208,7 @@ export function OrdersPage() {
           </TabsList>
         </div>
 
-        {/* 目前清單 */}
-        <TabsContent value="current" className="flex-1 overflow-y-auto px-4 mt-2 focus-visible:ring-0">
+        <TabsContent value="current" className="flex-1 overflow-y-auto px-4 mt-2 focus-visible:ring-0 scroll-smooth">
           {currentOrderList.items.length === 0 ? (
             <div className="text-center py-24 text-zinc-400">
               <div className="bg-zinc-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -200,10 +219,22 @@ export function OrdersPage() {
             </div>
           ) : (
             <div className="space-y-1 mt-2 pb-32">
-              {currentOrderList.items.map(item => (
+              <div className="flex justify-end mb-2">
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={() => setSortByVendor(!sortByVendor)}
+                  className={`text-xs gap-1 h-7 ${sortByVendor ? 'text-[#88AA00] font-bold bg-[#88AA00]/10' : 'text-zinc-400'}`}
+                >
+                  <SortAsc className="w-3 h-3" /> {sortByVendor ? '依廠商排序中' : '預設排序'}
+                </Button>
+              </div>
+
+              {getSortedItems().map(item => (
                 <OrderItemCard key={item.id} item={item} onQuantityChange={updateOrderQuantity} />
               ))}
-              <div className="flex gap-3 pt-6 sticky bottom-4">
+
+              <div ref={bottomRef} className="flex gap-3 pt-6">
                 <Button onClick={handlePreSave} className="flex-1 bg-[#88AA00] hover:bg-[#779900] h-12 rounded-xl text-lg font-bold shadow-lg">
                   存檔並清空
                 </Button>
@@ -215,7 +246,6 @@ export function OrdersPage() {
           )}
         </TabsContent>
 
-        {/* 歷史紀錄 */}
         <TabsContent value="history" className="flex-1 overflow-y-auto px-4 focus-visible:ring-0">
           {orderHistory.length === 0 ? (
             <div className="text-center py-24 text-zinc-400">尚無保存紀錄</div>
@@ -261,9 +291,17 @@ export function OrdersPage() {
         </TabsContent>
       </Tabs>
 
-      {/* 浮動按鈕 */}
-      <div className="fixed bottom-24 right-6 z-50">
-        <Button className="rounded-full w-14 h-14 bg-[#88AA00] hover:bg-[#779900] shadow-xl" onClick={() => setShowAddProductDialog(true)}>
+      {/* 浮動按鈕群組 */}
+      <div className="fixed bottom-24 right-6 flex flex-col gap-3 z-50">
+        {currentOrderList.items.length > 4 && (
+          <Button 
+            className="rounded-full w-12 h-12 bg-white/90 backdrop-blur-sm text-zinc-500 shadow-lg border border-zinc-200 hover:bg-zinc-50 active:scale-95 transition-transform" 
+            onClick={scrollToBottom}
+          >
+            <ArrowDownToLine className="w-6 h-6" />
+          </Button>
+        )}
+        <Button className="rounded-full w-14 h-14 bg-[#88AA00] hover:bg-[#779900] shadow-xl active:scale-95 transition-transform" onClick={() => setShowAddProductDialog(true)}>
           <Plus className="w-8 h-8 text-white" />
         </Button>
       </div>
@@ -306,7 +344,6 @@ export function OrdersPage() {
         </DialogContent>
       </Dialog>
 
-      {/* 彈窗組件 */}
       <AddProductDialog open={showAddProductDialog} onOpenChange={setShowAddProductDialog} />
       <EditProductDialog open={showEditProductDialog} onOpenChange={setShowEditProductDialog} product={selectedProduct} />
       <ProductDetailDialog open={showProductDetailDialog} onOpenChange={setShowProductDetailDialog} product={selectedProduct} />
