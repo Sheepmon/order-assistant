@@ -117,6 +117,7 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
             #${SCANNER_ID} b, #${SCANNER_ID} span { display: none !important; }
           `}</style>
 
+          {/* 國際條碼 */}
           <div className="grid gap-2">
             <Label htmlFor="edit-barcode" className="font-bold text-zinc-700">國際條碼</Label>
             <div className="flex gap-2">
@@ -148,6 +149,32 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
             )}
           </div>
 
+          <div className="grid grid-cols-2 gap-4">
+            {/* 店內碼 */}
+            <div className="grid gap-2">
+              <Label htmlFor="edit-internalCode" className="font-bold text-zinc-700">店內碼 (簡碼)</Label>
+              <Input
+                id="edit-internalCode"
+                value={formData.internalCode || ''}
+                onChange={(e) => setFormData({ ...formData, internalCode: e.target.value })}
+                placeholder="例如: 123"
+                className="h-12 rounded-xl"
+              />
+            </div>
+            {/* 目前庫存 */}
+            <div className="grid gap-2">
+              <Label htmlFor="edit-stock" className="font-bold text-zinc-700">目前庫存</Label>
+              <Input
+                id="edit-stock"
+                type="number"
+                value={formData.actualStock || 0}
+                onChange={(e) => setFormData({ ...formData, actualStock: parseInt(e.target.value) || 0 })}
+                className="h-12 rounded-xl"
+              />
+            </div>
+          </div>
+
+          {/* 商品名稱 */}
           <div className="grid gap-2">
             <Label htmlFor="edit-name" className="font-bold text-zinc-700">商品名稱</Label>
             <Input
@@ -189,37 +216,37 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="edit-stock" className="font-bold text-zinc-700">目前庫存</Label>
-              <Input
-                id="edit-stock"
-                type="number"
-                value={formData.actualStock || 0}
-                onChange={(e) => setFormData({ ...formData, actualStock: parseInt(e.target.value) || 0 })}
-                className="h-12 rounded-xl"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label className="font-bold text-zinc-700">特殊狀態</Label>
-              <Select 
-                value={formData.statusId || 'none'} 
-                onValueChange={(val) => setFormData({ ...formData, statusId: val === 'none' ? undefined : val })}
-              >
-                <SelectTrigger className="h-12 rounded-xl">
-                  <SelectValue placeholder="無特殊狀態" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">無</SelectItem>
-                  {statuses.map((s: any) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {/* 使用 s.symbol 作為主要顯示，如果真的沒名字就不顯示 */}
-                      {s.symbol} {s.name || s.label || ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          {/* 特殊狀態 */}
+          <div className="grid gap-2">
+            <Label className="font-bold text-zinc-700">特殊狀態標記</Label>
+            <Select 
+              value={formData.statusId || 'none'} 
+              onValueChange={(val) => setFormData({ ...formData, statusId: val === 'none' ? undefined : val })}
+            >
+              <SelectTrigger className="h-12 rounded-xl">
+                <SelectValue placeholder="無特殊狀態" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">無</SelectItem>
+                {statuses.map((s: any) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.symbol} {s.name || s.label || ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* 備註欄位 */}
+          <div className="grid gap-2">
+            <Label htmlFor="edit-notes" className="font-bold text-zinc-700">備註資訊</Label>
+            <textarea
+              id="edit-notes"
+              value={formData.notes || ''}
+              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              placeholder="輸入藥品位置、用法或其它備註..."
+              className="flex min-h-[80px] w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#88AA00]/20 focus:border-[#88AA00]"
+            />
           </div>
         </div>
 
