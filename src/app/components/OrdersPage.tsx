@@ -8,12 +8,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Label } from './ui/label';
 import { SwipeableCard } from './SwipeableCard';
 import { AddProductDialog } from './AddProductDialog';
+// 修正：確保導入方式與組件匯出方式一致
 import { EditProductDialog } from './EditProductDialog';
 import { ProductDetailDialog } from './ProductDetailDialog';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { useApp } from '../context/AppContext';
 import type { Product, OrderList, OrderItem } from '../types';
-import { FileDown, Trash2, Edit, Info, Plus, ChevronDown, ChevronUp, Import, ArrowDownToLine, SortAsc } from 'lucide-react';
+import { FileDown, Trash2, Edit, Info, Plus, ChevronDown, ChevronUp, Import, ArrowDownToLine, SortAsc, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 
 export function OrdersPage() {
@@ -43,14 +44,16 @@ export function OrdersPage() {
   const [showClearOrderDialog, setShowClearOrderDialog] = useState(false);
   const [showSaveNameDialog, setShowSaveNameDialog] = useState(false);
   const [showImportConfirmDialog, setShowImportConfirmDialog] = useState(false);
-  const [showDeleteHistoryDialog, setShowDeleteHistoryDialog] = useState(false); // 新增：歷史紀錄刪除對話框
+  const [showDeleteHistoryDialog, setShowDeleteHistoryDialog] = useState(false);
+  // 新增：重複名稱覆蓋詢問窗
+  const [showOverwriteDialog, setShowOverwriteDialog] = useState(false);
   
   // 數據狀態
   const [orderTitle, setOrderTitle] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedOrderItemId, setSelectedOrderItemId] = useState<string | null>(null);
   const [selectedOrderToImport, setSelectedOrderToImport] = useState<OrderList | null>(null);
-  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null); // 新增：選中的歷史紀錄 ID
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [sortByVendor, setSortByVendor] = useState(false);
 
@@ -94,17 +97,45 @@ export function OrdersPage() {
     setShowSaveNameDialog(true);
   };
 
-  const handleConfirmSave = async () => {
-    if (!orderTitle.trim()) {
+  // 執行最終保存動作
+  const executeSave = async (title: string, deleteExistingId?: string) => {
+    try {
+      if (deleteExistingId) {
+        await deleteOrderHistory(deleteExistingId);
+      }
+      await saveCurrentOrder(title);
+      toast.success(deleteExistingId ? '清單已覆蓋保存' : '清單已保存');
+      setShowSaveNameDialog(false);
+      setShowOverwriteDialog(false);
+    } catch (error) {
+      toast.error('保存失敗');
+    }
+  };
+
+  const handleConfirmSave = () => {
+    const trimmedTitle = orderTitle.trim();
+    if (!trimmedTitle) {
       toast.error('請輸入清單名稱');
       return;
     }
-    try {
-      await saveCurrentOrder(orderTitle);
-      toast.success('清單已保存');
-      setShowSaveNameDialog(false);
-    } catch (error) {
-      toast.error('保存失敗');
+
+    // 檢查是否有重複名稱
+    const existingOrder = orderHistory.find(h => h.title === trimmedTitle);
+    
+    if (existingOrder) {
+      // 發現重複，跳出覆蓋詢問
+      setSelectedHistoryId(existingOrder.id);
+      setShowOverwriteDialog(true);
+    } else {
+      // 無重複，直接保存
+      executeSave(trimmedTitle);
+    }
+  };
+
+  const handleOverwrite = () => {
+    if (selectedHistoryId) {
+      executeSave(orderTitle.trim(), selectedHistoryId);
+      setSelectedHistoryId(null);
     }
   };
 
@@ -347,8 +378,8 @@ export function OrdersPage() {
             <ArrowDownToLine className="w-6 h-6" />
           </Button>
         )}
-        <Button className="rounded-full w-14 h-14 bg-[#88AA00] hover:bg-[#779900] shadow-xl active:scale-95 transition-all" onClick={() => setShowAddProductDialog(true)}>
-          <Plus className="w-8 h-8 text-white" />
+        <Button className="rounded-full w-14 h-14 bg-[#88AA00] hover:bg-[#779900] shadow-xl active:scale-95 transition-all text-white" onClick={() => setShowAddProductDialog(true)}>
+          <Plus className="w-8 h-8" />
         </Button>
       </div>
 
@@ -370,19 +401,50 @@ export function OrdersPage() {
         </DialogContent>
       </Dialog>
 
+      {/* 1. 命名對話框 */}
       <Dialog open={showSaveNameDialog} onOpenChange={setShowSaveNameDialog}>
         <DialogContent className="w-[90%] rounded-2xl mx-auto">
           <DialogHeader>
             <DialogTitle>清單命名</DialogTitle>
+            <DialogDescription>請為這筆訂貨清單設定一個名稱</DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <Label className="text-xs text-zinc-500">存檔名稱</Label>
-            <Input value={orderTitle} onChange={(e) => setOrderTitle(e.target.value)} className="mt-2 h-12 rounded-xl border-zinc-200" autoFocus />
+            <Label className="text-xs text-zinc-500 font-bold">存檔名稱</Label>
+            <Input 
+              value={orderTitle} 
+              onChange={(e) => setOrderTitle(e.target.value)} 
+              className="mt-2 h-12 rounded-xl border-zinc-200 focus:border-[#88AA00] focus:ring-[#88AA00]" 
+              placeholder="例如：廠商A叫貨、補貨清單..."
+              autoFocus 
+            />
           </div>
           <DialogFooter className="flex flex-row gap-3">
-            <Button variant="outline" onClick={() => setShowSaveNameDialog(false)} className="flex-1 h-11 rounded-xl">取消</Button>
-            <Button onClick={handleConfirmSave} className="bg-[#88AA00] hover:bg-[#779900] flex-1 h-11 rounded-xl text-white font-bold">確認保存</Button>
+            <Button variant="outline" onClick={() => setShowSaveNameDialog(false)} className="flex-1 h-12 rounded-xl">取消</Button>
+            <Button onClick={handleConfirmSave} className="bg-[#88AA00] hover:bg-[#779900] flex-1 h-12 rounded-xl text-white font-bold">確認保存</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 2. 名稱衝突覆蓋詢問窗 */}
+      <Dialog open={showOverwriteDialog} onOpenChange={setShowOverwriteDialog}>
+        <DialogContent className="w-[90%] rounded-2xl mx-auto">
+          <DialogHeader className="flex flex-col items-center pt-4">
+            <div className="w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center mb-2">
+              <AlertTriangle className="w-6 h-6 text-amber-600" />
+            </div>
+            <DialogTitle>名稱重複</DialogTitle>
+            <DialogDescription className="text-center">
+              已經有名為 「<span className="font-bold text-zinc-900">{orderTitle}</span>」 的紀錄，要直接覆蓋它嗎？
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 mt-4">
+            <Button onClick={handleOverwrite} className="w-full h-12 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold">
+              是的，覆蓋舊檔案
+            </Button>
+            <Button variant="outline" onClick={() => setShowOverwriteDialog(false)} className="w-full h-12 rounded-xl border-zinc-300 font-medium">
+              返回修改名稱
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
 

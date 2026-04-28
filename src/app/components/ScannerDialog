@@ -1,0 +1,83 @@
+import { useEffect } from 'react';
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+
+interface ScannerDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onScanSuccess: (result: string) => void;
+}
+
+export function ScannerDialog({ open, onOpenChange, onScanSuccess }: ScannerDialogProps) {
+  const SCANNER_ID = "dialog-scanner-reader";
+
+  useEffect(() => {
+    if (!open) return;
+
+    let html5QrCode: Html5Qrcode;
+    
+    const timer = setTimeout(() => {
+      // 修正：確保傳入 verbose 必填屬性，並使用 as any 解決型別定義不一致的報錯
+      const config = {
+        verbose: false,
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.EAN_13,
+          Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.CODE_128,
+          Html5QrcodeSupportedFormats.UPC_A,
+          Html5QrcodeSupportedFormats.UPC_E,
+        ]
+      };
+
+      html5QrCode = new Html5Qrcode(SCANNER_ID, config as any);
+      
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { 
+          fps: 15, 
+          qrbox: { width: 250, height: 150 },
+          disableFlip: true,
+        },
+        (decodedText) => {
+          if (html5QrCode && html5QrCode.isScanning) {
+            html5QrCode.stop().then(() => {
+              onScanSuccess(decodedText);
+            }).catch(err => console.error("停止失敗", err));
+          }
+        },
+        () => {
+          // 掃描中反饋
+        }
+      ).catch(err => console.error("掃描器啟動失敗", err));
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      if (html5QrCode && html5QrCode.isScanning) {
+        html5QrCode.stop().catch(e => console.error("元件卸載停止失敗", e));
+      }
+    };
+  }, [open, onScanSuccess]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="w-[90%] max-w-md rounded-2xl mx-auto">
+        <DialogHeader>
+          <DialogTitle>掃描國際條碼</DialogTitle>
+        </DialogHeader>
+        <div className="relative aspect-video bg-black rounded-xl overflow-hidden mt-2">
+          {/* 強制覆蓋內聯樣式以確保畫面正常顯示 */}
+          <style>{`
+            #${SCANNER_ID} video {
+              object-fit: cover !important;
+            }
+            #${SCANNER_ID} b, #${SCANNER_ID} span {
+              display: none !important;
+            }
+          `}</style>
+          <div id={SCANNER_ID} className="w-full h-full"></div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
