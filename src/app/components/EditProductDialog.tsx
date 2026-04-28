@@ -1,15 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from './ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Textarea } from './ui/textarea';
 import { useApp } from '../context/AppContext';
 import { Product } from '../types';
+import { Scan, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Camera, ScanLine } from 'lucide-react';
-// 引入掃描庫與格式枚舉
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import { Html5Qrcode } from 'html5-qrcode';
 
 interface EditProductDialogProps {
   open: boolean;
@@ -18,80 +18,172 @@ interface EditProductDialogProps {
 }
 
 export function EditProductDialog({ open, onOpenChange, product }: EditProductDialogProps) {
-  const { categories, vendors, statuses, updateProduct } = useApp();
-  const [formData, setFormData] = useState<Partial<Product>>({});
-  const [isScanning, setIsScanning] = useState(false);
+  const { categories, vendors, statuses, updateProduct, products } = useApp();
+  const nameInputRef = useRef<HTMLInputElement>(null);
   
+  const [formData, setFormData] = useState({
+    barcode: '',
+    internalCode: '',
+    name: '',
+    statusId: '',
+    vendorId: '',
+    categoryId: '',
+    expiryDate: '',
+    systemStock: 0,
+    actualStock: 0,
+    notes: '',
+  });
+
+  const [isScanning, setIsScanning] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
-  const SCANNER_ID = "edit-product-scanner";
+  
+  // 使用唯一 ID 防止與新增視窗衝突
+  const SCANNER_ID = `edit-scanner-${product?.id || 'default'}`;
 
+  // 當對話框開啟且有商品資料時，初始化資料
   useEffect(() => {
-    if (product && open) {
-      setFormData(product);
+    if (open && product) {
+      setFormData({
+        barcode: product.barcode || '',
+        internalCode: product.internalCode || '',
+        name: product.name || '',
+        statusId: product.statusId || '',
+        vendorId: product.vendorId || '',
+        categoryId: product.categoryId || '',
+        expiryDate: product.expiryDate || '',
+        systemStock: product.systemStock || 0,
+        actualStock: product.actualStock || 0,
+        notes: product.notes || '',
+      });
+    } else {
+      setIsScanning(false);
     }
-  }, [product, open]);
+  }, [open, product]);
 
+  // 掃描器生命週期管理
   useEffect(() => {
-    if (!isScanning) {
-      if (scannerRef.current?.isScanning) {
-        scannerRef.current.stop().catch(console.error);
+    if (isScanning && open) {
+      // 延遲一點點確保 DOM 已經渲染
+      const timer = setTimeout(() => startScanner(), 100);
+      return () => clearTimeout(timer);
+    } else {
+      stopScanner();
+    }
+    return () => {
+      stopScanner();
+    };
+  }, [isScanning, open]);
+
+  const startScanner = async () => {
+    try {
+      const element = document.getElementById(SCANNER_ID);
+      if (!element) return;
+
+      if (scannerRef.current) {
+        await stopScanner();
       }
+
+      const html5QrCode = new Html5Qrcode(SCANNER_ID);
+      scannerRef.current = html5QrCode;
+
+      const config = { 
+        fps: 20,
+        qrbox: (viewfinderWidth: number, _viewfinderHeight: number) => {
+          const width = viewfinderWidth * 0.8;
+          const height = 150; 
+          return { width, height };
+        },
+      };
+
+      await html5QrCode.start(
+        { facingMode: "environment" },
+        config,
+        (decodedText) => {
+          setFormData(prev => ({ ...prev, barcode: decodedText }));
+          setIsScanning(false);
+          toast.success(`掃描成功: ${decodedText}`);
+          setTimeout(() => nameInputRef.current?.focus(), 300);
+        },
+        () => {} 
+      );
+    } catch (err) {
+      console.error("啟動掃描失敗:", err);
+      toast.error("無法啟動相機，請確認已授權權限並使用 HTTPS");
+      setIsScanning(false);
+    }
+  };
+
+  const stopScanner = async () => {
+    if (scannerRef.current) {
+      try {
+        if (scannerRef.current.isScanning) {
+          await scannerRef.current.stop();
+        }
+      } catch (err) {
+        console.warn("停止掃描時發生非致命錯誤:", err);
+      } finally {
+        scannerRef.current = null;
+      }
+    }
+  };
+
+  const handleSubmit = () => {
+    if (!product) return;
+
+    const cleanBarcode = formData.barcode.trim();
+    const cleanInternalCode = formData.internalCode?.trim();
+    const cleanName = formData.name.trim();
+
+    // 1. 必選校驗
+    if (!cleanBarcode) {
+      toast.error('國際碼為必填項');
+      return;
+    }
+    if (!cleanName) {
+      toast.error('商品名稱為必填項');
       return;
     }
 
-    const html5QrCode = new Html5Qrcode(SCANNER_ID, {
-      verbose: false,
-      formatsToSupport: [
-        Html5QrcodeSupportedFormats.EAN_13,
-        Html5QrcodeSupportedFormats.EAN_8,
-        Html5QrcodeSupportedFormats.CODE_128,
-        Html5QrcodeSupportedFormats.CODE_39,
-        Html5QrcodeSupportedFormats.UPC_A,
-        Html5QrcodeSupportedFormats.UPC_E,
-        Html5QrcodeSupportedFormats.QR_CODE
-      ]
-    } as any);
-    
-    scannerRef.current = html5QrCode;
+    // 2. 國際碼重複校驗 (排除自身)
+    const isBarcodeDuplicate = products.some(p => p.barcode === cleanBarcode && p.id !== product.id);
+    if (isBarcodeDuplicate) {
+      toast.error(`更新失敗：國際碼 ${cleanBarcode} 已存在於其他商品`);
+      return;
+    }
 
-    const startScanner = async () => {
-      try {
-        await html5QrCode.start(
-          { facingMode: "environment" },
-          { 
-            fps: 10, 
-            qrbox: { width: 250, height: 150 },
-            disableFlip: true 
-          },
-          (decodedText) => {
-            setFormData(prev => ({ ...prev, barcode: decodedText }));
-            setIsScanning(false); 
-            toast.success("條碼讀取成功");
-          },
-          () => {}
-        );
-      } catch (err) {
-        console.error("編輯掃描器啟動失敗:", err);
-        setIsScanning(false);
+    // 3. 店內碼格式與重複校驗 (排除自身)
+    if (cleanInternalCode) {
+      if (!/^\d{6}$/.test(cleanInternalCode)) {
+        toast.error('店內碼必須為6碼數字');
+        return;
       }
-    };
-
-    startScanner();
-
-    return () => {
-      if (scannerRef.current?.isScanning) {
-        scannerRef.current.stop().catch(() => {});
+      const isInternalDuplicate = products.some(p => p.internalCode === cleanInternalCode && p.id !== product.id);
+      if (isInternalDuplicate) {
+        toast.error(`更新失敗：店內碼 ${cleanInternalCode} 已被其他商品使用`);
+        return;
       }
-    };
-  }, [isScanning]);
+    }
 
-  const handleSave = () => {
-    if (product && formData.name && formData.barcode) {
-      updateProduct(product.id, formData);
+    // 4. 執行更新
+    try {
+      updateProduct(product.id, {
+        barcode: cleanBarcode,
+        internalCode: cleanInternalCode || undefined,
+        name: cleanName,
+        statusId: formData.statusId || undefined,
+        vendorId: formData.vendorId || undefined,
+        categoryId: formData.categoryId || undefined,
+        expiryDate: formData.expiryDate || undefined,
+        systemStock: Number(formData.systemStock) || 0,
+        actualStock: Number(formData.actualStock) || 0,
+        notes: formData.notes?.trim() || undefined,
+      });
+
       toast.success('商品資訊已更新');
       onOpenChange(false);
-    } else {
-      toast.error('請填寫完整資訊');
+    } catch (error) {
+      console.error('更新商品錯誤:', error);
+      toast.error('更新失敗，請檢查資料格式');
     }
   };
 
@@ -99,100 +191,88 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
 
   return (
     <Dialog open={open} onOpenChange={(val) => {
+      if (!val) {
+        setIsScanning(false);
+        stopScanner();
+      }
       onOpenChange(val);
-      if (!val) setIsScanning(false);
     }}>
-      <DialogContent className="w-[95%] max-w-lg rounded-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-md max-h-[95vh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="text-xl font-bold">編輯商品資訊</DialogTitle>
-          <DialogDescription className="sr-only">修改商品的基本資料與庫存</DialogDescription>
+          <DialogDescription className="sr-only">修改商品的詳細資訊</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 py-4">
-          <style>{`
-            #${SCANNER_ID} video {
-              object-fit: cover !important;
-              border-radius: 0.75rem;
-            }
-            #${SCANNER_ID} b, #${SCANNER_ID} span { display: none !important; }
-          `}</style>
-
-          {/* 國際條碼 */}
-          <div className="grid gap-2">
-            <Label htmlFor="edit-barcode" className="font-bold text-zinc-700">國際條碼</Label>
-            <div className="flex gap-2">
+        <div className="space-y-4 py-2">
+          {/* 國際碼與掃描 */}
+          <div>
+            <Label className="text-[#88AA00] font-bold">國際碼 *</Label>
+            <div className="flex gap-2 mt-1.5">
               <Input
-                id="edit-barcode"
-                value={formData.barcode || ''}
+                type="text"
+                value={formData.barcode}
                 onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                className="flex-1 h-12 rounded-xl"
+                placeholder="輸入或點擊右側掃描"
+                className="h-12 text-lg"
               />
               <Button 
-                type="button"
-                variant="outline" 
-                className={`h-12 w-12 p-0 rounded-xl shrink-0 ${isScanning ? 'bg-red-50 text-red-500 border-red-200' : ''}`}
+                type="button" 
+                variant={isScanning ? "destructive" : "outline"} 
+                className={`w-12 h-12 p-0 flex-shrink-0 ${!isScanning && 'border-[#88AA00] text-[#88AA00]'}`}
                 onClick={() => setIsScanning(!isScanning)}
               >
-                <Camera className="w-6 h-6" />
+                {isScanning ? <X className="w-6 h-6" /> : <Scan className="w-6 h-6" />}
               </Button>
             </div>
-            
-            {isScanning && (
-              <div className="relative aspect-video bg-black rounded-xl overflow-hidden mt-2 border-2 border-[#88AA00]">
-                <div id={SCANNER_ID} className="w-full h-full"></div>
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <div className="w-48 h-24 border-2 border-[#88AA00]/50 rounded-lg relative">
-                    <ScanLine className="w-full text-[#88AA00] absolute top-1/2 -translate-y-1/2 animate-pulse" />
-                  </div>
+          </div>
+
+          {/* 掃描預覽區 */}
+          {isScanning && (
+            <div className="relative w-full aspect-[4/3] bg-black rounded-xl overflow-hidden border-2 border-[#88AA00] shadow-lg">
+              <div id={SCANNER_ID} className="w-full h-full"></div>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <div className="w-[80%] h-[120px] border-2 border-[#88AA00] rounded-lg relative overflow-hidden">
+                  <div className="absolute top-0 left-0 w-full h-[2px] bg-[#88AA00] shadow-[0_0_15px_#88AA00] animate-[scan_2s_linear_infinite]"></div>
                 </div>
+                <p className="text-white text-xs mt-3 bg-black/60 px-3 py-1 rounded-full">將條碼置於框內</p>
               </div>
-            )}
-          </div>
+              <style>{`
+                @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+                #${SCANNER_ID} video { object-fit: cover !important; width: 100% !important; height: 100% !important; }
+              `}</style>
+            </div>
+          )}
 
-          <div className="grid grid-cols-2 gap-4">
-            {/* 店內碼 */}
-            <div className="grid gap-2">
-              <Label htmlFor="edit-internalCode" className="font-bold text-zinc-700">店內碼 (簡碼)</Label>
+          {/* 基本資訊 */}
+          <div className="grid grid-cols-1 gap-4">
+            <div>
+              <Label className="text-red-600 font-bold">商品名稱 *</Label>
               <Input
-                id="edit-internalCode"
-                value={formData.internalCode || ''}
+                ref={nameInputRef}
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="請輸入商品名稱"
+                className="mt-1.5 h-11"
+              />
+            </div>
+            <div>
+              <Label>店內碼（6碼數字）</Label>
+              <Input
+                value={formData.internalCode}
                 onChange={(e) => setFormData({ ...formData, internalCode: e.target.value })}
-                placeholder="例如: 123"
-                className="h-12 rounded-xl"
-              />
-            </div>
-            {/* 目前庫存 */}
-            <div className="grid gap-2">
-              <Label htmlFor="edit-stock" className="font-bold text-zinc-700">目前庫存</Label>
-              <Input
-                id="edit-stock"
-                type="number"
-                value={formData.actualStock || 0}
-                onChange={(e) => setFormData({ ...formData, actualStock: parseInt(e.target.value) || 0 })}
-                className="h-12 rounded-xl"
+                placeholder="例如：065822"
+                maxLength={6}
+                className="mt-1.5 h-11"
               />
             </div>
           </div>
 
-          {/* 商品名稱 */}
-          <div className="grid gap-2">
-            <Label htmlFor="edit-name" className="font-bold text-zinc-700">商品名稱</Label>
-            <Input
-              id="edit-name"
-              value={formData.name || ''}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="h-12 rounded-xl"
-            />
-          </div>
-
+          {/* 下拉選單區 */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="grid gap-2">
-              <Label className="font-bold text-zinc-700">所屬廠商</Label>
-              <Select 
-                value={formData.vendorId} 
-                onValueChange={(val) => setFormData({ ...formData, vendorId: val })}
-              >
-                <SelectTrigger className="h-12 rounded-xl">
+            <div>
+              <Label>廠商</Label>
+              <Select value={formData.vendorId} onValueChange={(v) => setFormData({ ...formData, vendorId: v })}>
+                <SelectTrigger className="mt-1.5 h-11">
                   <SelectValue placeholder="選擇廠商" />
                 </SelectTrigger>
                 <SelectContent>
@@ -200,13 +280,10 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-2">
-              <Label className="font-bold text-zinc-700">商品分類</Label>
-              <Select 
-                value={formData.categoryId} 
-                onValueChange={(val) => setFormData({ ...formData, categoryId: val })}
-              >
-                <SelectTrigger className="h-12 rounded-xl">
+            <div>
+              <Label>分類</Label>
+              <Select value={formData.categoryId} onValueChange={(v) => setFormData({ ...formData, categoryId: v })}>
+                <SelectTrigger className="mt-1.5 h-11">
                   <SelectValue placeholder="選擇分類" />
                 </SelectTrigger>
                 <SelectContent>
@@ -216,46 +293,74 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
             </div>
           </div>
 
-          {/* 特殊狀態 */}
-          <div className="grid gap-2">
-            <Label className="font-bold text-zinc-700">特殊狀態標記</Label>
-            <Select 
-              value={formData.statusId || 'none'} 
-              onValueChange={(val) => setFormData({ ...formData, statusId: val === 'none' ? undefined : val })}
-            >
-              <SelectTrigger className="h-12 rounded-xl">
-                <SelectValue placeholder="無特殊狀態" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">無</SelectItem>
-                {statuses.map((s: any) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.symbol} {s.name || s.label || ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          {/* 狀態與期限 */}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>狀態</Label>
+              <Select value={formData.statusId} onValueChange={(v) => setFormData({ ...formData, statusId: v })}>
+                <SelectTrigger className="mt-1.5 h-11">
+                  <SelectValue placeholder="預設" />
+                </SelectTrigger>
+                <SelectContent>
+                  {statuses.map(s => (
+                    <SelectItem key={s.id} value={s.id}>{s.symbol} - {s.description}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>有效期限</Label>
+              <Input
+                type="date"
+                value={formData.expiryDate}
+                onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
+                className="mt-1.5 h-11"
+              />
+            </div>
           </div>
 
-          {/* 備註欄位 */}
-          <div className="grid gap-2">
-            <Label htmlFor="edit-notes" className="font-bold text-zinc-700">備註資訊</Label>
-            <textarea
-              id="edit-notes"
-              value={formData.notes || ''}
+          {/* 庫存數量 */}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>電腦庫存</Label>
+              <Input
+                type="number"
+                value={formData.systemStock}
+                onChange={(e) => setFormData({ ...formData, systemStock: parseInt(e.target.value) || 0 })}
+                className="mt-1.5 h-11"
+                onFocus={(e) => e.target.select()}
+              />
+            </div>
+            <div>
+              <Label>實際庫存</Label>
+              <Input
+                type="number"
+                value={formData.actualStock}
+                onChange={(e) => setFormData({ ...formData, actualStock: parseInt(e.target.value) || 0 })}
+                className="mt-1.5 h-11"
+                onFocus={(e) => e.target.select()}
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label>備註</Label>
+            <Textarea
+              value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              placeholder="輸入藥品位置、用法或其它備註..."
-              className="flex min-h-[80px] w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#88AA00]/20 focus:border-[#88AA00]"
+              placeholder="輸入備註..."
+              className="mt-1.5"
+              rows={2}
             />
           </div>
         </div>
 
-        <DialogFooter className="flex flex-row gap-3 pt-4 border-t">
+        <DialogFooter className="mt-6 flex flex-row gap-3">
           <Button variant="outline" onClick={() => onOpenChange(false)} className="flex-1 h-12 rounded-xl">
             取消
           </Button>
-          <Button onClick={handleSave} className="flex-1 h-12 bg-[#88AA00] hover:bg-[#779900] text-white rounded-xl font-bold shadow-md">
-            儲存修改
+          <Button onClick={handleSubmit} className="bg-[#88AA00] hover:bg-[#779900] flex-1 h-12 rounded-xl font-bold text-white shadow-sm transition-colors">
+            確認儲存
           </Button>
         </DialogFooter>
       </DialogContent>

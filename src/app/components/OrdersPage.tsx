@@ -8,13 +8,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Label } from './ui/label';
 import { SwipeableCard } from './SwipeableCard';
 import { AddProductDialog } from './AddProductDialog';
-// 修正：確保導入方式與組件匯出方式一致
 import { EditProductDialog } from './EditProductDialog';
 import { ProductDetailDialog } from './ProductDetailDialog';
 import { DeleteConfirmDialog } from './DeleteConfirmDialog';
 import { useApp } from '../context/AppContext';
 import type { Product, OrderList, OrderItem } from '../types';
-import { FileDown, Trash2, Edit, Info, Plus, ChevronDown, ChevronUp, Import, ArrowDownToLine, SortAsc, AlertTriangle } from 'lucide-react';
+import { Trash2, Edit, Info, Plus, ChevronDown, ChevronUp, Import, ArrowDownToLine, SortAsc, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 
 export function OrdersPage() {
@@ -45,7 +44,6 @@ export function OrdersPage() {
   const [showSaveNameDialog, setShowSaveNameDialog] = useState(false);
   const [showImportConfirmDialog, setShowImportConfirmDialog] = useState(false);
   const [showDeleteHistoryDialog, setShowDeleteHistoryDialog] = useState(false);
-  // 新增：重複名稱覆蓋詢問窗
   const [showOverwriteDialog, setShowOverwriteDialog] = useState(false);
   
   // 數據狀態
@@ -65,10 +63,6 @@ export function OrdersPage() {
 
   const scrollToBottom = () => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  const handleExport = () => {
-    toast.success('Excel 匯出功能準備中');
   };
 
   // --- 排序後的清單 ---
@@ -97,7 +91,6 @@ export function OrdersPage() {
     setShowSaveNameDialog(true);
   };
 
-  // 執行最終保存動作
   const executeSave = async (title: string, deleteExistingId?: string) => {
     try {
       if (deleteExistingId) {
@@ -118,16 +111,11 @@ export function OrdersPage() {
       toast.error('請輸入清單名稱');
       return;
     }
-
-    // 檢查是否有重複名稱
     const existingOrder = orderHistory.find(h => h.title === trimmedTitle);
-    
     if (existingOrder) {
-      // 發現重複，跳出覆蓋詢問
       setSelectedHistoryId(existingOrder.id);
       setShowOverwriteDialog(true);
     } else {
-      // 無重複，直接保存
       executeSave(trimmedTitle);
     }
   };
@@ -222,13 +210,11 @@ export function OrdersPage() {
             {vendor && <Badge variant="secondary" className="bg-blue-100 text-blue-700 text-[10px] py-0">{vendor.name}</Badge>}
             {category && <Badge variant="secondary" className="bg-green-100 text-green-700 text-[10px] py-0">{category.name}</Badge>}
           </div>
-
           <div className="flex items-center gap-2">
             {product.internalCode && <span className="text-xs font-mono text-zinc-400">{product.internalCode}</span>}
             <h3 className="font-bold text-zinc-800 text-sm truncate">{product.name}</h3>
             {status && <span className="text-red-600 font-black text-xs shrink-0">{status.symbol}</span>}
           </div>
-
           <div className="flex items-center justify-between mt-1">
             <div className="flex items-center gap-2 bg-zinc-100 px-3 py-1 rounded-lg">
               <span className="text-xs font-bold text-zinc-500">數量:</span>
@@ -271,10 +257,6 @@ export function OrdersPage() {
     <div className="flex flex-col h-screen bg-zinc-50 overflow-hidden">
       <div className="bg-white border-b px-4 py-3 flex items-center justify-between shadow-sm shrink-0">
         <h1 className="font-bold text-lg text-zinc-800">訂貨管理</h1>
-        <Button onClick={handleExport} size="sm" variant="outline" className="gap-2 rounded-lg h-9">
-          <FileDown className="w-4 h-4" />
-          匯出 Excel
-        </Button>
       </div>
 
       <Tabs defaultValue="current" className="flex-1 flex flex-col overflow-hidden">
@@ -368,7 +350,6 @@ export function OrdersPage() {
         </TabsContent>
       </Tabs>
 
-      {/* 浮動按鈕 */}
       <div className="fixed bottom-24 right-6 flex flex-col gap-3 z-50">
         {currentOrderList.items.length > 4 && (
           <Button 
@@ -383,7 +364,6 @@ export function OrdersPage() {
         </Button>
       </div>
 
-      {/* Dialogs */}
       <Dialog open={showImportConfirmDialog} onOpenChange={setShowImportConfirmDialog}>
         <DialogContent className="w-[90%] rounded-2xl mx-auto">
           <DialogHeader>
@@ -401,7 +381,6 @@ export function OrdersPage() {
         </DialogContent>
       </Dialog>
 
-      {/* 1. 命名對話框 */}
       <Dialog open={showSaveNameDialog} onOpenChange={setShowSaveNameDialog}>
         <DialogContent className="w-[90%] rounded-2xl mx-auto">
           <DialogHeader>
@@ -425,7 +404,6 @@ export function OrdersPage() {
         </DialogContent>
       </Dialog>
 
-      {/* 2. 名稱衝突覆蓋詢問窗 */}
       <Dialog open={showOverwriteDialog} onOpenChange={setShowOverwriteDialog}>
         <DialogContent className="w-[90%] rounded-2xl mx-auto">
           <DialogHeader className="flex flex-col items-center pt-4">
