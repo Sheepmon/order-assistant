@@ -81,10 +81,10 @@ export function ManageStatusesDialog({ open, onOpenChange }: ManageStatusesDialo
 
   return (
     <>
-      {/* 主對話框 */}
+      {/* 主對話框，加上了 max-h-[80vh] 及 overflow-hidden 與 flex-col，確保內容可滾動且能點擊外部關閉 */}
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md max-h-[90vh] overflow-auto" hideCloseButton>
-          <DialogHeader>
+        <DialogContent className="sm:max-w-md max-h-[80vh] flex flex-col p-6 overflow-hidden" hideCloseButton>
+          <DialogHeader className="shrink-0">
             <div className="flex items-center justify-between">
               <DialogTitle>管理狀態</DialogTitle>
               <Button
@@ -101,7 +101,8 @@ export function ManageStatusesDialog({ open, onOpenChange }: ManageStatusesDialo
             <DialogDescription className="sr-only">管理商品狀態</DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3">
+          {/* 滾動內容區域 */}
+          <div className="flex-1 overflow-y-auto pr-1 py-2 space-y-3">
             {statuses.length === 0 ? (
               <div className="text-center py-8 text-zinc-400">
                 <p>暫無狀態</p>
@@ -134,7 +135,7 @@ export function ManageStatusesDialog({ open, onOpenChange }: ManageStatusesDialo
             <DialogTitle>新增狀態</DialogTitle>
             <DialogDescription className="sr-only">新增商品狀態</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-3 py-2">
             <div>
               <Label>狀態符號</Label>
               <Input
@@ -142,7 +143,7 @@ export function ManageStatusesDialog({ open, onOpenChange }: ManageStatusesDialo
                 onChange={(e) => setFormData({ ...formData, symbol: e.target.value })}
                 placeholder="例如：@, Z"
                 maxLength={2}
-                className="mt-1"
+                className="mt-1.5 h-10"
               />
             </div>
             <div>
@@ -151,7 +152,7 @@ export function ManageStatusesDialog({ open, onOpenChange }: ManageStatusesDialo
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 placeholder="例如：缺貨待補"
-                className="mt-1"
+                className="mt-1.5 h-10"
               />
             </div>
           </div>
@@ -173,7 +174,7 @@ export function ManageStatusesDialog({ open, onOpenChange }: ManageStatusesDialo
             <DialogTitle>編輯狀態</DialogTitle>
             <DialogDescription className="sr-only">編輯商品狀態</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-3 py-2">
             <div>
               <Label>狀態符號</Label>
               <Input
@@ -181,7 +182,7 @@ export function ManageStatusesDialog({ open, onOpenChange }: ManageStatusesDialo
                 onChange={(e) => setFormData({ ...formData, symbol: e.target.value })}
                 placeholder="例如：@, Z"
                 maxLength={2}
-                className="mt-1"
+                className="mt-1.5 h-10"
               />
             </div>
             <div>
@@ -190,7 +191,7 @@ export function ManageStatusesDialog({ open, onOpenChange }: ManageStatusesDialo
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 placeholder="例如：缺貨待補"
-                className="mt-1"
+                className="mt-1.5 h-10"
               />
             </div>
           </div>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect, Dispatch, SetStateAction } from 'react';
 import type { AppState, Product, Category, Vendor, ProductStatus, OrderList, OrderItem, ReturnReminderProduct } from '../types';
 import { createClient } from '@supabase/supabase-js';
 
@@ -26,7 +26,8 @@ interface AppContextType extends AppState {
   addToOrder: (productId: string, quantity: number) => Promise<void>;
   updateOrderQuantity: (itemId: string, quantity: number) => Promise<void>;
   removeFromOrder: (itemId: string) => Promise<void>;
-  saveCurrentOrder: (title: string) => Promise<void>;
+  // 🚀 修正：允許傳入 items 參數確保儲存時不為空
+  saveCurrentOrder: (title: string, items?: OrderItem[]) => Promise<void>;
   clearCurrentOrder: () => Promise<void>;
   deleteOrderHistory: (orderId: string) => Promise<void>;
   updateOrderHistory: (orderId: string, items: OrderItem[]) => Promise<void>;
@@ -36,6 +37,23 @@ interface AppContextType extends AppState {
   getProduct: (id: string) => Product | undefined;
   refreshData: () => Promise<void>;
   loading: boolean;
+  
+  searchTerm: string;
+  setSearchTerm: Dispatch<SetStateAction<string>>;
+  filterVendor: string;
+  setFilterVendor: Dispatch<SetStateAction<string>>;
+  filterCategory: string;
+  setFilterCategory: Dispatch<SetStateAction<string>>;
+  filterStatus: string;
+  setFilterStatus: Dispatch<SetStateAction<string>>;
+  filterNegative: boolean;
+  setFilterNegative: Dispatch<SetStateAction<boolean>>;
+  filterReturn: boolean;
+  setFilterReturn: Dispatch<SetStateAction<boolean>>;
+  filterMismatch: boolean;
+  setFilterMismatch: Dispatch<SetStateAction<boolean>>;
+  sortType: any;
+  setSortType: Dispatch<SetStateAction<any>>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -83,24 +101,32 @@ const initialState: AppState = {
 };
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  // 初始化時從 localStorage 讀取暫存訂單
   const [state, setState] = useState<AppState>(() => {
-    const savedOrder = typeof window !== 'undefined' ? localStorage.getItem(LOCAL_STORAGE_ORDER_KEY) : null;
-    if (savedOrder) {
-      try {
-        const parsedOrder = JSON.parse(savedOrder);
-        return { ...initialState, currentOrderList: parsedOrder };
-      } catch (e) {
-        console.error("解析暫存訂單失敗", e);
-        return initialState;
+    if (typeof window !== 'undefined') {
+      const savedOrder = localStorage.getItem(LOCAL_STORAGE_ORDER_KEY);
+      if (savedOrder) {
+        try {
+          const parsedOrder = JSON.parse(savedOrder);
+          return { ...initialState, currentOrderList: parsedOrder };
+        } catch (e) {
+          console.error("解析暫存訂單失敗", e);
+          return initialState;
+        }
       }
     }
     return initialState;
   });
 
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [sortType, setSortType] = useState<string>('default');
+  const [filterVendor, setFilterVendor] = useState<string>('');
+  const [filterCategory, setFilterCategory] = useState<string>('');
+  const [filterStatus, setFilterStatus] = useState<string>('');
+  const [filterNegative, setFilterNegative] = useState(false);
+  const [filterReturn, setFilterReturn] = useState(false);
+  const [filterMismatch, setFilterMismatch] = useState(false);
 
-  // 每當 currentOrderList 變動時，就存入 localStorage
   useEffect(() => {
     localStorage.setItem(LOCAL_STORAGE_ORDER_KEY, JSON.stringify(state.currentOrderList));
   }, [state.currentOrderList]);
@@ -159,12 +185,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       actualStock: product.actualStock,
       notes: product.notes
     }]);
-
-    if (error) {
-      alert("儲存商品失敗：" + error.message);
-    } else {
-      await refreshData();
-    }
+    if (error) alert("儲存商品失敗：" + error.message);
+    else await refreshData();
   };
 
   const updateProduct = async (id: string, updates: Partial<Product>) => {
@@ -237,10 +259,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState(prev => {
       const items = [...prev.currentOrderList.items];
       const idx = items.findIndex(i => i.productId === productId);
+      const product = prev.products.find(p => p.id === productId); 
       if (idx > -1) {
         items[idx] = { ...items[idx], quantity: items[idx].quantity + quantity };
       } else {
-        items.push({ id: Math.random().toString(36).substring(2), productId, quantity, addedAt: new Date().toISOString() });
+        items.push({ 
+          id: Math.random().toString(36).substring(2), 
+          productId, 
+          quantity, 
+          addedAt: new Date().toISOString(),
+          internalCode: product?.internalCode || '', 
+          folderId: 'main'
+        });
       }
       return { ...prev, currentOrderList: { ...prev.currentOrderList, items } };
     });
@@ -266,14 +296,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   };
 
-  const saveCurrentOrder = async (title: string) => {
-    const { id, ...orderData } = state.currentOrderList;
-    
+  // 🚀 核心修正：讓 saveCurrentOrder 可以直接接受外部 items
+  const saveCurrentOrder = async (title: string, explicitItems?: OrderItem[]) => {
+    // 優先使用傳入的項目，若無則使用 state 內的項目
+    const itemsToSave = explicitItems || state.currentOrderList.items;
+
+    if (itemsToSave.length === 0) {
+      console.warn("嘗試儲存空的清單");
+    }
+
     const { error } = await supabase.from('order_history').insert([
       {
         title: title,
-        date: orderData.date,
-        items: orderData.items,
+        date: getCurrentDate(),
+        items: itemsToSave, // 使用明確的項目
         createdAt: new Date().toISOString()
       }
     ]);
@@ -292,7 +328,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...prev,
       currentOrderList: { id: '', date: getCurrentDate(), items: [], createdAt: new Date().toISOString() },
     }));
-    // 清空本地快取
     localStorage.removeItem(LOCAL_STORAGE_ORDER_KEY);
   };
 
@@ -304,11 +339,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateOrderHistory = async (orderId: string, items: OrderItem[]) => {
     const { error } = await supabase.from('order_history').update({ items }).eq('id', orderId);
-    if (error) {
-      alert("更新歷史紀錄失敗：" + error.message);
-    } else {
-      await refreshData();
-    }
+    if (error) alert("更新歷史紀錄失敗：" + error.message);
+    else await refreshData();
   };
 
   const importOrderToCurrent = (orderItems: OrderItem[], replace: boolean) => {
@@ -319,7 +351,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         addedAt: new Date().toISOString()
       }));
 
-      const newItems = replace ? [...itemsToImport] : [...prev.currentOrderList.items];
+      let newItems = replace ? [...itemsToImport] : [...prev.currentOrderList.items];
       
       if (!replace) {
         itemsToImport.forEach(item => {
@@ -387,6 +419,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
         updateReturnReminderCheck,
         importProducts,
         getProduct,
+        searchTerm,
+        setSearchTerm,
+        filterVendor,
+        setFilterVendor,
+        filterCategory,
+        setFilterCategory,
+        filterStatus,
+        setFilterStatus,
+        filterNegative,
+        setFilterNegative,
+        filterReturn,
+        setFilterReturn,
+        filterMismatch,
+        setFilterMismatch,
+        sortType,
+        setSortType
       }}
     >
       {children}

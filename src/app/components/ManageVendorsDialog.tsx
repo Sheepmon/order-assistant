@@ -22,13 +22,16 @@ export function ManageVendorsDialog({ open, onOpenChange }: ManageVendorsDialogP
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [selectedVendor, setSelectedVendor] = useState<Vendor | null>(null);
-  const [formData, setFormData] = useState({
+  
+  // 為了讓 bufferPeriod 能夠使用，我們暫時將 formData 設定為帶有寬鬆型別的物件
+  const [formData, setFormData] = useState<any>({
     name: '',
-    returnPeriod: 0, // 初始改為 0 方便統一邏輯
+    returnPeriod: 0,
+    bufferPeriod: 0,
   });
 
   const resetForm = () => {
-    setFormData({ name: '', returnPeriod: 0 });
+    setFormData({ name: '', returnPeriod: 0, bufferPeriod: 0 });
   };
 
   const handleAdd = () => {
@@ -37,11 +40,12 @@ export function ManageVendorsDialog({ open, onOpenChange }: ManageVendorsDialogP
       return;
     }
 
-    // 傳送時將 0 或 undefined 處理好
     addVendor({
       ...formData,
-      returnPeriod: formData.returnPeriod > 0 ? formData.returnPeriod : undefined
-    });
+      returnPeriod: formData.returnPeriod > 0 ? formData.returnPeriod : undefined,
+      bufferPeriod: formData.bufferPeriod > 0 ? formData.bufferPeriod : undefined,
+    } as any);
+
     toast.success('廠商已新增');
     resetForm();
     setShowAddDialog(false);
@@ -52,6 +56,7 @@ export function ManageVendorsDialog({ open, onOpenChange }: ManageVendorsDialogP
     setFormData({
       name: vendor.name,
       returnPeriod: vendor.returnPeriod || 0,
+      bufferPeriod: (vendor as any).bufferPeriod || 0,
     });
     setShowEditDialog(true);
   };
@@ -65,8 +70,10 @@ export function ManageVendorsDialog({ open, onOpenChange }: ManageVendorsDialogP
 
     updateVendor(selectedVendor.id, {
       ...formData,
-      returnPeriod: formData.returnPeriod > 0 ? formData.returnPeriod : undefined
-    });
+      returnPeriod: formData.returnPeriod > 0 ? formData.returnPeriod : undefined,
+      bufferPeriod: formData.bufferPeriod > 0 ? formData.bufferPeriod : undefined,
+    } as any);
+
     toast.success('廠商已更新');
     resetForm();
     setShowEditDialog(false);
@@ -88,10 +95,10 @@ export function ManageVendorsDialog({ open, onOpenChange }: ManageVendorsDialogP
 
   return (
     <>
-      {/* 主對話框 */}
+      {/* 主對話框，加上了 max-h-[80vh] 及 overflow-y-auto 避免過長 */}
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md max-h-[90vh] overflow-auto" hideCloseButton>
-          <DialogHeader>
+        <DialogContent className="sm:max-w-md max-h-[80vh] flex flex-col p-6 overflow-hidden" hideCloseButton>
+          <DialogHeader className="shrink-0">
             <div className="flex items-center justify-between">
               <DialogTitle>管理單別（廠商）</DialogTitle>
               <Button
@@ -108,14 +115,15 @@ export function ManageVendorsDialog({ open, onOpenChange }: ManageVendorsDialogP
             <DialogDescription className="sr-only">管理廠商資訊</DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3">
+          {/* 滾動內容區域 */}
+          <div className="flex-1 overflow-y-auto pr-1 py-2 space-y-3">
             {vendors.length === 0 ? (
               <div className="text-center py-8 text-zinc-400">
                 <p>暫無廠商</p>
                 <p className="text-sm mt-1">點擊右上角 + 新增廠商</p>
               </div>
             ) : (
-              vendors.map(vendor => (
+              vendors.map((vendor) => (
                 <SwipeableCard
                   key={vendor.id}
                   onEdit={() => handleEdit(vendor)}
@@ -126,9 +134,7 @@ export function ManageVendorsDialog({ open, onOpenChange }: ManageVendorsDialogP
                       <div>
                         <p className="font-medium">{vendor.name}</p>
                         <p className="text-sm text-zinc-600">
-                          {vendor.returnPeriod 
-                            ? `優先退貨期限: ${vendor.returnPeriod}月` 
-                            : '使用分類預設期限'}
+                          {`退貨期限: ${vendor.returnPeriod || 0}月 / 緩衝期: ${(vendor as any).bufferPeriod || 0}月`}
                         </p>
                       </div>
                     </div>
@@ -147,27 +153,49 @@ export function ManageVendorsDialog({ open, onOpenChange }: ManageVendorsDialogP
             <DialogTitle>新增廠商</DialogTitle>
             <DialogDescription className="sr-only">新增廠商資訊</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-3 py-2">
             <div>
               <Label>廠商名稱</Label>
               <Input
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="例如：杏豐"
-                className="mt-1"
+                className="mt-1.5 h-10"
               />
             </div>
-            <div>
-              <Label>退貨期限（月，若填寫則優先於分類計算）</Label>
-              <Input
-                type="number"
-                value={formData.returnPeriod === 0 ? '' : formData.returnPeriod}
-                onChange={(e) => setFormData({ ...formData, returnPeriod: parseInt(e.target.value) || 0 })}
-                onFocus={(e) => { if (formData.returnPeriod === 0) setFormData({ ...formData, returnPeriod: '' as any }) }}
-                onBlur={(e) => { if (e.target.value === '') setFormData({ ...formData, returnPeriod: 0 }) }}
-                placeholder="選填"
-                className="mt-1"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>退貨期限（月）</Label>
+                <Input
+                  type="number"
+                  value={formData.returnPeriod === 0 ? '' : formData.returnPeriod}
+                  onChange={(e) => setFormData({ ...formData, returnPeriod: parseInt(e.target.value) || 0 })}
+                  onFocus={(e) => {
+                    if (formData.returnPeriod === 0) setFormData({ ...formData, returnPeriod: '' as any });
+                  }}
+                  onBlur={(e) => {
+                    if (e.target.value === '') setFormData({ ...formData, returnPeriod: 0 });
+                  }}
+                  placeholder="選填"
+                  className="mt-1.5 h-10"
+                />
+              </div>
+              <div>
+                <Label>緩衝期（月）</Label>
+                <Input
+                  type="number"
+                  value={formData.bufferPeriod === 0 ? '' : formData.bufferPeriod}
+                  onChange={(e) => setFormData({ ...formData, bufferPeriod: parseInt(e.target.value) || 0 })}
+                  onFocus={(e) => {
+                    if (formData.bufferPeriod === 0) setFormData({ ...formData, bufferPeriod: '' as any });
+                  }}
+                  onBlur={(e) => {
+                    if (e.target.value === '') setFormData({ ...formData, bufferPeriod: 0 });
+                  }}
+                  placeholder="選填"
+                  className="mt-1.5 h-10"
+                />
+              </div>
             </div>
           </div>
           <DialogFooter>
@@ -188,27 +216,49 @@ export function ManageVendorsDialog({ open, onOpenChange }: ManageVendorsDialogP
             <DialogTitle>編輯廠商</DialogTitle>
             <DialogDescription className="sr-only">編輯廠商資訊</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-3 py-2">
             <div>
               <Label>廠商名稱</Label>
               <Input
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="例如：杏豐"
-                className="mt-1"
+                className="mt-1.5 h-10"
               />
             </div>
-            <div>
-              <Label>退貨期限（月，若填寫則優先於分類計算）</Label>
-              <Input
-                type="number"
-                value={formData.returnPeriod === 0 ? '' : formData.returnPeriod}
-                onChange={(e) => setFormData({ ...formData, returnPeriod: parseInt(e.target.value) || 0 })}
-                onFocus={(e) => { if (formData.returnPeriod === 0) setFormData({ ...formData, returnPeriod: '' as any }) }}
-                onBlur={(e) => { if (e.target.value === '') setFormData({ ...formData, returnPeriod: 0 }) }}
-                placeholder="選填"
-                className="mt-1"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>退貨期限（月）</Label>
+                <Input
+                  type="number"
+                  value={formData.returnPeriod === 0 ? '' : formData.returnPeriod}
+                  onChange={(e) => setFormData({ ...formData, returnPeriod: parseInt(e.target.value) || 0 })}
+                  onFocus={(e) => {
+                    if (formData.returnPeriod === 0) setFormData({ ...formData, returnPeriod: '' as any });
+                  }}
+                  onBlur={(e) => {
+                    if (e.target.value === '') setFormData({ ...formData, returnPeriod: 0 });
+                  }}
+                  placeholder="選填"
+                  className="mt-1.5 h-10"
+                />
+              </div>
+              <div>
+                <Label>緩衝期（月）</Label>
+                <Input
+                  type="number"
+                  value={formData.bufferPeriod === 0 ? '' : formData.bufferPeriod}
+                  onChange={(e) => setFormData({ ...formData, bufferPeriod: parseInt(e.target.value) || 0 })}
+                  onFocus={(e) => {
+                    if (formData.bufferPeriod === 0) setFormData({ ...formData, bufferPeriod: '' as any });
+                  }}
+                  onBlur={(e) => {
+                    if (e.target.value === '') setFormData({ ...formData, bufferPeriod: 0 });
+                  }}
+                  placeholder="選填"
+                  className="mt-1.5 h-10"
+                />
+              </div>
             </div>
           </div>
           <DialogFooter>

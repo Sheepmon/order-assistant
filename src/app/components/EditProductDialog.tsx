@@ -187,6 +187,15 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
     }
   };
 
+  // 處理單選項目第二次點擊重置
+  const handleSelectToggle = (field: 'vendorId' | 'categoryId' | 'statusId', value: string) => {
+    if (formData[field] === value) {
+      setFormData(prev => ({ ...prev, [field]: '' }));
+    } else {
+      setFormData(prev => ({ ...prev, [field]: value }));
+    }
+  };
+
   if (!product) return null;
 
   return (
@@ -271,7 +280,10 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>廠商</Label>
-              <Select value={formData.vendorId} onValueChange={(v) => setFormData({ ...formData, vendorId: v })}>
+              <Select 
+                value={formData.vendorId} 
+                onValueChange={(v) => handleSelectToggle('vendorId', v)}
+              >
                 <SelectTrigger className="mt-1.5 h-11">
                   <SelectValue placeholder="選擇廠商" />
                 </SelectTrigger>
@@ -282,7 +294,10 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
             </div>
             <div>
               <Label>分類</Label>
-              <Select value={formData.categoryId} onValueChange={(v) => setFormData({ ...formData, categoryId: v })}>
+              <Select 
+                value={formData.categoryId} 
+                onValueChange={(v) => handleSelectToggle('categoryId', v)}
+              >
                 <SelectTrigger className="mt-1.5 h-11">
                   <SelectValue placeholder="選擇分類" />
                 </SelectTrigger>
@@ -297,7 +312,10 @@ export function EditProductDialog({ open, onOpenChange, product }: EditProductDi
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>狀態</Label>
-              <Select value={formData.statusId} onValueChange={(v) => setFormData({ ...formData, statusId: v })}>
+              <Select 
+                value={formData.statusId} 
+                onValueChange={(v) => handleSelectToggle('statusId', v)}
+              >
                 <SelectTrigger className="mt-1.5 h-11">
                   <SelectValue placeholder="預設" />
                 </SelectTrigger>

@@ -20,22 +20,22 @@ import { toast } from 'sonner';
 type SortType = 'default' | 'code-asc' | 'code-desc' | 'expiry-near' | 'expiry-far';
 
 export function DatabasePage({ initialEditId, onEditTargetClear }: { initialEditId?: string | null; onEditTargetClear?: () => void }) {
-  const { products, categories, vendors, statuses, returnReminders, addToOrder, deleteProduct } = useApp();
+  const { 
+    products, categories, vendors, statuses, returnReminders, addToOrder, deleteProduct,
+    
+    // 取出全域篩選狀態
+    searchTerm, setSearchTerm,
+    filterVendor, setFilterVendor,
+    filterCategory, setFilterCategory,
+    filterStatus, setFilterStatus,
+    filterNegative, setFilterNegative,
+    filterReturn, setFilterReturn,
+    filterMismatch, setFilterMismatch,
+    sortType, setSortType
+  } = useApp();
 
-  // --- 狀態管理 ---
-  const [searchTerm, setSearchTerm] = useState('');
-  const [sortType, setSortType] = useState<SortType>('default');
+  // --- UI 狀態 ---
   const [showFilterDialog, setShowFilterDialog] = useState(false);
-  
-  // --- 篩選條件狀態 ---
-  const [filterVendor, setFilterVendor] = useState<string>('');
-  const [filterCategory, setFilterCategory] = useState<string>('');
-  const [filterStatus, setFilterStatus] = useState<string>('');
-  const [filterNegative, setFilterNegative] = useState(false);
-  const [filterReturn, setFilterReturn] = useState(false);
-  const [filterMismatch, setFilterMismatch] = useState(false);
-
-  // 其他 UI 狀態
   const [showSpeedDial, setShowSpeedDial] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showEditProductDialog, setShowEditProductDialog] = useState(false);
@@ -51,7 +51,7 @@ export function DatabasePage({ initialEditId, onEditTargetClear }: { initialEdit
   const returnProductIds = useMemo(() => new Set(returnReminders.map(r => r.productId)), [returnReminders]);
 
   // 排序顯示文字
-  const sortLabels: Record<SortType, string> = {
+  const sortLabels: Record<string, string> = {
     'default': '預設排序',
     'code-asc': '店內碼 ↑',
     'code-desc': '店內碼 ↓',
@@ -63,8 +63,8 @@ export function DatabasePage({ initialEditId, onEditTargetClear }: { initialEdit
   const activeAdvancedFilterCount = [filterVendor, filterCategory, filterStatus].filter(Boolean).length;
 
   const handleSortToggle = () => {
-    const sequence: SortType[] = ['default', 'code-asc', 'code-desc', 'expiry-near', 'expiry-far'];
-    const nextSort = sequence[(sequence.indexOf(sortType) + 1) % sequence.length];
+    const sequence: string[] = ['default', 'code-asc', 'code-desc', 'expiry-near', 'expiry-far'];
+    const nextSort = sequence[(sequence.indexOf(sortType as string) + 1) % sequence.length];
     setSortType(nextSort);
     toast.info(`排序：${sortLabels[nextSort]}`, { duration: 800 });
   };
@@ -84,8 +84,6 @@ export function DatabasePage({ initialEditId, onEditTargetClear }: { initialEdit
       if (filterCategory && p.categoryId !== filterCategory) return false;
       if (filterStatus && p.statusId !== filterStatus) return false;
       
-      // 平鋪篩選邏輯：如果都沒勾選則顯示全部，如果有勾選則需符合其中之一 (OR 邏輯) 或 符合所有勾選 (AND 邏輯)
-      // 這裡採用 AND 邏輯，若同時勾選則需同時滿足
       if (filterNegative && !(p.actualStock < 0 || p.systemStock < 0)) return false;
       if (filterReturn && !returnProductIds.has(p.id)) return false;
       if (filterMismatch && p.actualStock === p.systemStock) return false;
@@ -133,7 +131,6 @@ export function DatabasePage({ initialEditId, onEditTargetClear }: { initialEdit
 
         {/* 第二行：極簡排序按鈕 + 平鋪異常篩選 (不捲動) */}
         <div className="flex gap-2 items-center">
-          {/* 排序按鈕：僅符號 */}
           <Button 
             variant="outline"
             onClick={handleSortToggle}
@@ -142,7 +139,6 @@ export function DatabasePage({ initialEditId, onEditTargetClear }: { initialEdit
             <ArrowUpDown className="w-4 h-4" />
           </Button>
           
-          {/* 異常篩選平鋪區 */}
           <div className="flex flex-1 gap-1">
             <button 
               onClick={() => setFilterNegative(!filterNegative)}

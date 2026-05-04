@@ -6,7 +6,7 @@ import { Label } from './ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { useApp } from '../context/AppContext';
-import { Scan, X } from 'lucide-react';
+import { Scan, X, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Html5Qrcode } from 'html5-qrcode';
 
@@ -268,8 +268,22 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
           {/* 下拉選單區 */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label>廠商</Label>
-              <Select value={formData.vendorId} onValueChange={(v) => setFormData({ ...formData, vendorId: v })}>
+              <div className="flex justify-between items-center">
+                <Label>廠商</Label>
+                {formData.vendorId && (
+                  <button 
+                    type="button" 
+                    onClick={() => setFormData(p => ({ ...p, vendorId: '' }))}
+                    className="text-xs text-red-500 hover:text-red-600 flex items-center gap-0.5"
+                  >
+                    <RotateCcw className="w-3 h-3" /> 清除
+                  </button>
+                )}
+              </div>
+              <Select 
+                value={formData.vendorId} 
+                onValueChange={(v) => setFormData({ ...formData, vendorId: v })}
+              >
                 <SelectTrigger className="mt-1.5 h-11">
                   <SelectValue placeholder="選擇廠商" />
                 </SelectTrigger>
@@ -278,9 +292,24 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
                 </SelectContent>
               </Select>
             </div>
+
             <div>
-              <Label>分類</Label>
-              <Select value={formData.categoryId} onValueChange={(v) => setFormData({ ...formData, categoryId: v })}>
+              <div className="flex justify-between items-center">
+                <Label>分類</Label>
+                {formData.categoryId && (
+                  <button 
+                    type="button" 
+                    onClick={() => setFormData(p => ({ ...p, categoryId: '' }))}
+                    className="text-xs text-red-500 hover:text-red-600 flex items-center gap-0.5"
+                  >
+                    <RotateCcw className="w-3 h-3" /> 清除
+                  </button>
+                )}
+              </div>
+              <Select 
+                value={formData.categoryId} 
+                onValueChange={(v) => setFormData({ ...formData, categoryId: v })}
+              >
                 <SelectTrigger className="mt-1.5 h-11">
                   <SelectValue placeholder="選擇分類" />
                 </SelectTrigger>
@@ -294,8 +323,22 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
           {/* 狀態與期限 */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label>狀態</Label>
-              <Select value={formData.statusId} onValueChange={(v) => setFormData({ ...formData, statusId: v })}>
+              <div className="flex justify-between items-center">
+                <Label>狀態</Label>
+                {formData.statusId && (
+                  <button 
+                    type="button" 
+                    onClick={() => setFormData(p => ({ ...p, statusId: '' }))}
+                    className="text-xs text-red-500 hover:text-red-600 flex items-center gap-0.5"
+                  >
+                    <RotateCcw className="w-3 h-3" /> 清除
+                  </button>
+                )}
+              </div>
+              <Select 
+                value={formData.statusId} 
+                onValueChange={(v) => setFormData({ ...formData, statusId: v })}
+              >
                 <SelectTrigger className="mt-1.5 h-11">
                   <SelectValue placeholder="預設" />
                 </SelectTrigger>
@@ -306,6 +349,7 @@ export function AddProductDialog({ open, onOpenChange, initialBarcode = '' }: Ad
                 </SelectContent>
               </Select>
             </div>
+
             <div>
               <Label>有效期限</Label>
               <Input

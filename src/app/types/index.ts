@@ -10,6 +10,7 @@ export interface Vendor {
   id: string; 
   name: string;
   returnPeriod?: number; 
+  bufferPeriod?: number;
 }
 
 // 分類
@@ -35,12 +36,14 @@ export interface Product {
   notes?: string;
 }
 
-// 訂貨清單項目
+// 訂貨清單項目 (已加入 internalCode 與 folderId)
 export interface OrderItem {
   id: string; 
   productId: string;
   quantity: number;
   addedAt: string;
+  internalCode?: string; 
+  folderId?: string;     
 }
 
 // 訂貨清單 (包含自定義名稱 title)

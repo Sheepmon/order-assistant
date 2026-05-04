@@ -37,7 +37,6 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
       toast.error('請輸入分類名稱');
       return;
     }
-
     addCategory(formData);
     toast.success('分類已新增');
     resetForm();
@@ -48,19 +47,18 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
     setSelectedCategory(category);
     setFormData({
       name: category.name,
-      returnPeriod: category.returnPeriod,
-      bufferPeriod: category.bufferPeriod,
+      returnPeriod: category.returnPeriod || 6,
+      bufferPeriod: category.bufferPeriod || 3,
     });
     setShowEditDialog(true);
   };
 
-  const handleUpdateSubmit = () => {
+  const handleUpdateSubmitEdit = () => {
     if (!selectedCategory) return;
     if (!formData.name.trim()) {
       toast.error('請輸入分類名稱');
       return;
     }
-
     updateCategory(selectedCategory.id, formData);
     toast.success('分類已更新');
     resetForm();
@@ -68,7 +66,7 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
     setSelectedCategory(null);
   };
 
-  const handleDeleteClick = (category: Category) => {
+  const handleDelete = (category: Category) => {
     setSelectedCategory(category);
     setShowDeleteDialog(true);
   };
@@ -83,10 +81,10 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
 
   return (
     <>
-      {/* 主對話框 */}
+      {/* 主對話框限制最大高度及滾動範圍 */}
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md max-h-[90vh] overflow-auto" hideCloseButton>
-          <DialogHeader>
+        <DialogContent className="sm:max-w-md max-h-[80vh] flex flex-col p-6 overflow-hidden" hideCloseButton>
+          <DialogHeader className="shrink-0">
             <div className="flex items-center justify-between">
               <DialogTitle>管理分類</DialogTitle>
               <Button
@@ -100,28 +98,28 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
                 <Plus className="w-4 h-4" />
               </Button>
             </div>
-            <DialogDescription className="sr-only">管理商品分類</DialogDescription>
+            <DialogDescription className="sr-only">管理商品分類資訊</DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3">
+          <div className="flex-1 overflow-y-auto pr-1 py-2 space-y-3">
             {categories.length === 0 ? (
               <div className="text-center py-8 text-zinc-400">
                 <p>暫無分類</p>
                 <p className="text-sm mt-1">點擊右上角 + 新增分類</p>
               </div>
             ) : (
-              categories.map(category => (
+              categories.map((category) => (
                 <SwipeableCard
                   key={category.id}
                   onEdit={() => handleEdit(category)}
-                  onDelete={() => handleDeleteClick(category)}
+                  onDelete={() => handleDelete(category)}
                 >
                   <Card className="p-3">
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-medium">{category.name}</p>
                         <p className="text-sm text-zinc-600">
-                          退貨期限: {category.returnPeriod}月 · 緩衝期: {category.bufferPeriod}月
+                          {`退貨期限: ${category.returnPeriod || 0}月 / 緩衝期: ${category.bufferPeriod || 0}月`}
                         </p>
                       </div>
                     </div>
@@ -138,16 +136,16 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>新增分類</DialogTitle>
-            <DialogDescription className="sr-only">新增商品分類</DialogDescription>
+            <DialogDescription className="sr-only">新增分類資訊</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-3 py-2">
             <div>
               <Label>分類名稱</Label>
               <Input
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="例如：一般藥品"
-                className="mt-1"
+                className="mt-1.5 h-10"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -157,7 +155,7 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
                   type="number"
                   value={formData.returnPeriod}
                   onChange={(e) => setFormData({ ...formData, returnPeriod: parseInt(e.target.value) || 0 })}
-                  className="mt-1"
+                  className="mt-1.5 h-10"
                 />
               </div>
               <div>
@@ -166,7 +164,7 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
                   type="number"
                   value={formData.bufferPeriod}
                   onChange={(e) => setFormData({ ...formData, bufferPeriod: parseInt(e.target.value) || 0 })}
-                  className="mt-1"
+                  className="mt-1.5 h-10"
                 />
               </div>
             </div>
@@ -187,16 +185,16 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>編輯分類</DialogTitle>
-            <DialogDescription className="sr-only">編輯商品分類</DialogDescription>
+            <DialogDescription className="sr-only">編輯分類資訊</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="space-y-3 py-2">
             <div>
               <Label>分類名稱</Label>
               <Input
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="例如：一般藥品"
-                className="mt-1"
+                className="mt-1.5 h-10"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -206,7 +204,7 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
                   type="number"
                   value={formData.returnPeriod}
                   onChange={(e) => setFormData({ ...formData, returnPeriod: parseInt(e.target.value) || 0 })}
-                  className="mt-1"
+                  className="mt-1.5 h-10"
                 />
               </div>
               <div>
@@ -215,7 +213,7 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
                   type="number"
                   value={formData.bufferPeriod}
                   onChange={(e) => setFormData({ ...formData, bufferPeriod: parseInt(e.target.value) || 0 })}
-                  className="mt-1"
+                  className="mt-1.5 h-10"
                 />
               </div>
             </div>
@@ -224,7 +222,7 @@ export function ManageCategoriesDialog({ open, onOpenChange }: ManageCategoriesD
             <Button variant="outline" onClick={() => setShowEditDialog(false)}>
               取消
             </Button>
-            <Button onClick={handleUpdateSubmit} className="bg-[#88AA00] hover:bg-[#779900]">
+            <Button onClick={handleUpdateSubmitEdit} className="bg-[#88AA00] hover:bg-[#779900]">
               保存
             </Button>
           </DialogFooter>
